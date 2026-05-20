@@ -27,6 +27,7 @@ VALUES
 ON CONFLICT(id) DO UPDATE SET
   name = excluded.name,
   url = excluded.url,
+  logo = excluded.logo,
   catelog = excluded.catelog,
   description = excluded.description,
   sort_order = excluded.sort_order,

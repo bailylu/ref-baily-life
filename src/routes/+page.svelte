@@ -114,6 +114,15 @@
 			.slice(0, 10)
 	);
 
+	const cashbackBoostSites = $derived(
+		[2, 1]
+			.map((id) => sites.find((site) => site.id === id))
+			.filter((site): site is Site => Boolean(site))
+	);
+	const lemfiBoostSite = $derived(
+		sites.find((site) => /lemfi/i.test(`${site.name} ${site.url}`)) ?? null
+	);
+
 	const selectedTags = $derived(parseTags(editor.tags));
 	const tagOptions = $derived(
 		Array.from(new Set([...sites.flatMap((site) => site.tags), ...selectedTags]))
@@ -123,12 +132,17 @@
 
 	function normalizeUrl(url: string) {
 		if (!url) return '#';
+		if (url.startsWith('/') || url.startsWith('#')) return url;
 		if (/^https?:\/\//i.test(url)) return url;
 		return `https://${url}`;
 	}
 
 	function hasUrl(url: string) {
 		return Boolean(url.trim());
+	}
+
+	function isInternalUrl(url: string) {
+		return url.trim().startsWith('/');
 	}
 
 	function logoSrc(logo: string) {
@@ -195,6 +209,7 @@
 	}
 
 	function openWithReminder(event: MouseEvent, site: Site) {
+		if (isInternalUrl(site.url)) return;
 		if (!reminderText(site) && hasUrl(site.url)) return;
 		event.preventDefault();
 		if (reminderText(site)) reminderSite = site;
@@ -370,13 +385,13 @@
 	<section class="featured-marquee" aria-label="热门推荐">
 		<div class="marquee-track">
 			{#each marqueeSites as site}
-				<a class="featured-link" href={normalizeUrl(site.url)} target="_blank" rel="noreferrer" onclick={(event) => openWithReminder(event, site)}>
+				<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} onclick={(event) => openWithReminder(event, site)}>
 					<span>{site.name}</span>
 					<small>{site.category}</small>
 				</a>
 			{/each}
 			{#each marqueeSites as site}
-				<a class="featured-link" href={normalizeUrl(site.url)} target="_blank" rel="noreferrer" aria-hidden="true" tabindex="-1" onclick={(event) => openWithReminder(event, site)}>
+				<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} aria-hidden="true" tabindex="-1" onclick={(event) => openWithReminder(event, site)}>
 					<span>{site.name}</span>
 					<small>{site.category}</small>
 				</a>
@@ -386,6 +401,60 @@
 
 	<section class="content">
 		<aside class="category-rail" aria-label="推荐分类">
+			{#if cashbackBoostSites.length}
+				<section class="cashback-boost" aria-label="高收益返利入口">
+					<div class="cashback-boost-head">
+						<span>不能错过的返利活动</span>
+						<strong>注册使用就可得<em>最高 50 美金</em></strong>
+					</div>
+					<p>美国开户、机票酒店、信用卡消费前，先从返利入口进入，多一次奖励机会。</p>
+					<div class="cashback-boost-links">
+						{#each cashbackBoostSites as site}
+							<a
+								href={normalizeUrl(site.url)}
+								target={isInternalUrl(site.url) ? undefined : '_blank'}
+								rel={isInternalUrl(site.url) ? undefined : 'noreferrer'}
+								onclick={(event) => openWithReminder(event, site)}
+							>
+								<span>{site.id === 1 ? 'TCB' : site.name.replace('乐天返利网', '').replace('返利网站', '')}</span>
+								<small>{site.id === 2 ? '新户 50 美金' : '最高 50 美金'}</small>
+							</a>
+						{/each}
+					</div>
+				</section>
+			{/if}
+			{#if lemfiBoostSite}
+				<a
+					class="lemfi-boost"
+					href={normalizeUrl(lemfiBoostSite.url)}
+					target={isInternalUrl(lemfiBoostSite.url) ? undefined : '_blank'}
+					rel={isInternalUrl(lemfiBoostSite.url) ? undefined : 'noreferrer'}
+					aria-label="LemFi 新用户红包"
+					onclick={(event) => openWithReminder(event, lemfiBoostSite)}
+				>
+					<div class="lemfi-boost-top">
+						<span>跨境汇款推荐</span>
+						<i aria-hidden="true"></i>
+					</div>
+					<div class="lemfi-poster">
+						<div class="lemfi-logo-row">
+							<strong>LemFi</strong>
+							<small>International Payments</small>
+						</div>
+						<div class="lemfi-prize">
+							<span>使用邀请码 baily</span>
+							<strong>$50</strong>
+						</div>
+						<p>新用户获得 50 美金返现</p>
+						<div class="lemfi-features">
+							<span>低成本手续费</span>
+							<span>实时超优汇率</span>
+							<span>微信官方合作伙伴</span>
+							<span>几分钟到账</span>
+						</div>
+					</div>
+				</a>
+			{/if}
 			<button
 				type="button"
 				class:active={activeCategory === '全部'}
@@ -450,7 +519,7 @@
 								<span class="featured-star" aria-label="精选推荐">★</span>
 							{/if}
 							{#if !adminEditMode}
-								<a class="card-link" href={normalizeUrl(site.url)} target="_blank" rel="noreferrer" aria-label={site.name} onclick={(event) => openWithReminder(event, site)}></a>
+								<a class="card-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} aria-label={site.name} onclick={(event) => openWithReminder(event, site)}></a>
 							{/if}
 							<div class="site-logo">
 								{#if logoSrc(site.logo) && !brokenLogoIds.has(site.id)}
@@ -686,7 +755,13 @@
 				{/if}
 					<div class="reminder-actions">
 						{#if hasUrl(reminderSite.tutorialUrl)}
-							<a class="secondary-button" href={normalizeUrl(reminderSite.tutorialUrl)} target="_blank" rel="noreferrer">
+							<a
+								class="secondary-button"
+								href={normalizeUrl(reminderSite.tutorialUrl)}
+								target={isInternalUrl(reminderSite.tutorialUrl) ? undefined : '_blank'}
+								rel={isInternalUrl(reminderSite.tutorialUrl) ? undefined : 'noreferrer'}
+								onclick={() => (reminderSite = null)}
+							>
 								查看教程
 							</a>
 						{/if}
@@ -1139,6 +1214,240 @@
 		color: #334155;
 		padding: 10px 12px;
 		text-align: left;
+	}
+
+	.cashback-boost {
+		display: grid;
+		gap: 12px;
+		border: 1px solid rgba(245, 158, 11, 0.36);
+		border-radius: 8px;
+		background:
+			linear-gradient(135deg, rgba(255, 251, 235, 0.96), rgba(255, 255, 255, 0.88) 62%),
+			#ffffff;
+		padding: 14px;
+		box-shadow: 0 14px 36px rgba(245, 158, 11, 0.12);
+	}
+
+	.cashback-boost-head {
+		display: grid;
+		gap: 7px;
+	}
+
+	.cashback-boost-head span {
+		width: max-content;
+		border-radius: 999px;
+		background: #f59e0b;
+		color: #ffffff;
+		padding: 4px 8px;
+		font-size: 12px;
+		font-weight: 850;
+		line-height: 1;
+	}
+
+	.cashback-boost-head strong {
+		display: grid;
+		gap: 2px;
+		color: #111827;
+		font-size: 16px;
+		line-height: 1.2;
+	}
+
+	.cashback-boost-head strong em {
+		color: #b45309;
+		font-size: 31px;
+		font-style: normal;
+		font-weight: 950;
+		line-height: 1;
+	}
+
+	.cashback-boost p {
+		margin: 0;
+		color: #64748b;
+		font-size: 12px;
+		line-height: 1.55;
+	}
+
+	.cashback-boost-links {
+		display: grid;
+		gap: 8px;
+	}
+
+	.cashback-boost-links a {
+		display: flex;
+		min-height: 42px;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		border: 1px solid rgba(15, 23, 42, 0.08);
+		border-radius: 8px;
+		background: #111827;
+		color: #ffffff;
+		padding: 9px 10px;
+		text-decoration: none;
+		box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+		transition:
+			transform 160ms ease,
+			box-shadow 160ms ease;
+	}
+
+	.cashback-boost-links a:hover {
+		transform: translateY(-1px);
+		box-shadow: 0 14px 30px rgba(15, 23, 42, 0.16);
+	}
+
+	.cashback-boost-links span,
+	.cashback-boost-links small {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.cashback-boost-links span {
+		font-size: 14px;
+		font-weight: 850;
+	}
+
+	.cashback-boost-links small {
+		flex: 0 0 auto;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.12);
+		padding: 4px 7px;
+		color: #fde68a;
+		font-size: 11px;
+		font-weight: 800;
+	}
+
+	.lemfi-boost {
+		display: grid;
+		gap: 10px;
+		border: 1px solid rgba(16, 185, 129, 0.28);
+		border-radius: 8px;
+		background:
+			linear-gradient(135deg, rgba(236, 253, 245, 0.96), rgba(255, 255, 255, 0.88) 62%),
+			#ffffff;
+		padding: 12px;
+		color: #111827;
+		text-decoration: none;
+		box-shadow: 0 14px 36px rgba(16, 185, 129, 0.1);
+		transition:
+			transform 160ms ease,
+			box-shadow 160ms ease;
+	}
+
+	.lemfi-boost:hover {
+		transform: translateY(-1px);
+		box-shadow: 0 18px 42px rgba(16, 185, 129, 0.15);
+	}
+
+	.lemfi-boost-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		color: #047857;
+		font-size: 13px;
+		font-weight: 850;
+	}
+
+	.lemfi-boost-top i {
+		display: block;
+		flex: 0 0 30px;
+		height: 2px;
+		border-radius: 999px;
+		background: #10b981;
+	}
+
+	.lemfi-poster {
+		display: grid;
+		gap: 10px;
+		overflow: hidden;
+		border: 1px solid rgba(16, 185, 129, 0.16);
+		border-radius: 8px;
+		background: rgba(255, 255, 255, 0.78);
+		padding: 12px;
+		color: #111827;
+	}
+
+	.lemfi-logo-row {
+		display: flex;
+		align-items: end;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.lemfi-logo-row strong {
+		color: #111827;
+		font-size: 30px;
+		font-weight: 950;
+		line-height: 1;
+		letter-spacing: 0;
+	}
+
+	.lemfi-logo-row small {
+		max-width: 88px;
+		color: #64748b;
+		font-size: 8px;
+		font-weight: 850;
+		line-height: 1.1;
+		text-align: right;
+	}
+
+	.lemfi-poster p {
+		margin: 0;
+		border-radius: 8px;
+		background: #ecfdf5;
+		color: #047857;
+		padding: 8px 10px;
+		font-size: 13px;
+		font-weight: 800;
+		line-height: 1.2;
+	}
+
+	.lemfi-poster p {
+		width: 100%;
+	}
+
+	.lemfi-prize {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		border-top: 1px solid rgba(15, 23, 42, 0.08);
+		padding-top: 10px;
+	}
+
+	.lemfi-prize span {
+		color: #334155;
+		font-size: 14px;
+		font-weight: 800;
+		line-height: 1.35;
+	}
+
+	.lemfi-prize strong {
+		color: #059669;
+		font-size: 42px;
+		font-weight: 950;
+		line-height: 1;
+	}
+
+	.lemfi-features {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 7px;
+		margin-top: 2px;
+	}
+
+	.lemfi-features span {
+		display: grid;
+		min-height: 26px;
+		place-items: center;
+		border-radius: 999px;
+		background: #f1f5f9;
+		color: #475569;
+		padding: 4px 6px;
+		font-size: 10px;
+		font-weight: 850;
+		text-align: center;
 	}
 
 	.add-category-button {
@@ -2210,6 +2519,38 @@
 		color: #111827;
 	}
 
+	:global(body.dark) .cashback-boost {
+		border-color: rgba(245, 158, 11, 0.32);
+		background:
+			linear-gradient(135deg, rgba(146, 64, 14, 0.22), rgba(15, 23, 42, 0.74) 62%),
+			rgba(15, 23, 42, 0.74);
+		box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18);
+	}
+
+	:global(body.dark) .cashback-boost-head strong {
+		color: #f8fafc;
+	}
+
+	:global(body.dark) .cashback-boost p {
+		color: #cbd5e1;
+	}
+
+	:global(body.dark) .cashback-boost-links a {
+		border-color: rgba(226, 232, 240, 0.1);
+		background: #f8fafc;
+		color: #111827;
+	}
+
+	:global(body.dark) .cashback-boost-links small {
+		background: rgba(15, 23, 42, 0.08);
+		color: #92400e;
+	}
+
+	:global(body.dark) .lemfi-boost {
+		border-color: rgba(226, 232, 240, 0.12);
+		background: rgba(15, 23, 42, 0.86);
+	}
+
 	:global(body.dark) .brand small,
 	:global(body.dark) .featured-link small,
 	:global(body.dark) .results-head p,
@@ -2411,7 +2752,18 @@
 		}
 
 		.category-rail button {
+			flex: 0 0 auto;
 			white-space: nowrap;
+		}
+
+		.cashback-boost {
+			flex: 0 0 276px;
+			align-self: stretch;
+		}
+
+		.lemfi-boost {
+			flex: 0 0 276px;
+			align-self: stretch;
 		}
 
 		.wechat-card {

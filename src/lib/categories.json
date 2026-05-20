@@ -1,13 +1,13 @@
 [
   {
-    "name": "返现购物",
-    "description": "购物返利、消费返现",
-    "sort": 10
+    "name": "海外银行开户",
+    "description": "海外银行账户、支票账户、开户奖励",
+    "sort": 20
   },
   {
-    "name": "银行开户",
-    "description": "银行账户、支票账户、开户奖励",
-    "sort": 20
+    "name": "大陆银行卡办理",
+    "description": "大陆银行卡、客户经理对接",
+    "sort": 25
   },
   {
     "name": "信用卡申请",

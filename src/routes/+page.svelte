@@ -145,6 +145,11 @@
 		return url.trim().startsWith('/');
 	}
 
+	function displayUrlLabel(url: string) {
+		if (!hasUrl(url) || isInternalUrl(url)) return '';
+		return normalizeUrl(url).replace(/^https?:\/\//, '');
+	}
+
 	function logoSrc(logo: string) {
 		if (!logo) return '';
 		if (logo.startsWith('data:')) return logo;
@@ -205,10 +210,37 @@
 	}
 
 	function reminderText(site: Site) {
+		if (site.url === '/cib-credit-card') {
+			return '可以加 izandiy 办理。扫码添加微信，方便后续确认兴业团办进度。';
+		}
+		if (site.url === '/citic-credit-card') {
+			return '扫码添加微信咨询中信信用卡申请，方便确认最新活动和申请入口。';
+		}
 		return site.desc.trim();
 	}
 
+	function isReminderOnlySite(site: Site) {
+		return site.url === '/cib-credit-card' || site.url === '/citic-credit-card';
+	}
+
+	function shouldShowReminderQr(site: Site) {
+		return site.showReminderQr || isReminderOnlySite(site);
+	}
+
+	function cardHref(site: Site) {
+		return isReminderOnlySite(site) ? '#' : normalizeUrl(site.url);
+	}
+
+	function hasNavigableUrl(site: Site) {
+		return hasUrl(site.url) && !isReminderOnlySite(site);
+	}
+
 	function openWithReminder(event: MouseEvent, site: Site) {
+		if (isReminderOnlySite(site)) {
+			event.preventDefault();
+			reminderSite = site;
+			return;
+		}
 		if (isInternalUrl(site.url)) return;
 		if (!reminderText(site) && hasUrl(site.url)) return;
 		event.preventDefault();
@@ -519,7 +551,7 @@
 								<span class="featured-star" aria-label="精选推荐">★</span>
 							{/if}
 							{#if !adminEditMode}
-								<a class="card-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} aria-label={site.name} onclick={(event) => openWithReminder(event, site)}></a>
+								<a class="card-link" href={cardHref(site)} target={hasNavigableUrl(site) && !isInternalUrl(site.url) ? '_blank' : undefined} rel={hasNavigableUrl(site) && !isInternalUrl(site.url) ? 'noreferrer' : undefined} aria-label={site.name} onclick={(event) => openWithReminder(event, site)}></a>
 							{/if}
 							<div class="site-logo">
 								{#if logoSrc(site.logo) && !brokenLogoIds.has(site.id)}
@@ -531,7 +563,7 @@
 							<div class="site-main">
 								<div class="site-title-row">
 									<h3>{site.name}</h3>
-									{#if hasUrl(site.url)}
+									{#if hasNavigableUrl(site)}
 										<span>↗</span>
 									{/if}
 								</div>
@@ -544,12 +576,12 @@
 									{#each site.tags as tag}
 										<span class:warn-tag={tag === '注意条件'}>{tag}</span>
 									{/each}
-									{#if hasUrl(site.url)}
-										<code>{normalizeUrl(site.url).replace(/^https?:\/\//, '')}</code>
+									{#if displayUrlLabel(site.url)}
+										<code>{displayUrlLabel(site.url)}</code>
 									{/if}
 								</div>
 							</div>
-							{#if !adminEditMode && hasUrl(site.url)}
+							{#if !adminEditMode && hasNavigableUrl(site)}
 								<button
 									class="share-btn"
 									class:copied={copiedSiteId === site.id}
@@ -747,14 +779,14 @@
 						<p>{reminderText(reminderSite)}</p>
 					</div>
 				</div>
-				{#if reminderSite.showReminderQr}
+				{#if shouldShowReminderQr(reminderSite)}
 					<div class="reminder-qr-panel">
 						<img class="reminder-qr" src={reminderQr} alt="提醒二维码" />
 						<p>建议先截图保存，再用微信扫一扫识别二维码。</p>
 					</div>
 				{/if}
 					<div class="reminder-actions">
-						{#if hasUrl(reminderSite.tutorialUrl)}
+						{#if hasUrl(reminderSite.tutorialUrl) && !isReminderOnlySite(reminderSite)}
 							<a
 								class="secondary-button"
 								href={normalizeUrl(reminderSite.tutorialUrl)}
@@ -765,7 +797,7 @@
 								查看教程
 							</a>
 						{/if}
-						{#if hasUrl(reminderSite.url)}
+						{#if hasNavigableUrl(reminderSite)}
 							<a class="primary-button" href={normalizeUrl(reminderSite.url)} target="_blank" rel="noreferrer" onclick={() => (reminderSite = null)}>
 								继续访问 🚀
 							</a>
@@ -1841,6 +1873,7 @@
 		margin: 8px 0 0;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
 		color: #64748b;
 		font-size: 14px;

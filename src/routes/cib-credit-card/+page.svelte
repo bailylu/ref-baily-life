@@ -1,7 +1,6 @@
 <script lang="ts">
-	let wechat = $state('');
-
 	const cibFormUrl = 'https://docs.qq.com/form/page/DSk12UUZUaVZ6bnJQ';
+	const wechatQr = '/wechat-qrcode.jpg';
 </script>
 
 <svelte:head>
@@ -19,13 +18,13 @@
 			<p class="eyebrow">兴业银行团办+我</p>
 			<h1>填表、确认、等联系。</h1>
 			<p class="hero-copy">
-				这是兴业银行信用卡团办入口。先提交团办表单，再留下微信方便核对和后续对接。
+				这是兴业银行信用卡团办入口。先提交团办表单，再扫码添加微信方便核对和后续对接。
 			</p>
 		</div>
 		<div class="notice-panel">
 			<span>办理提醒</span>
-			<strong>信息提交后再找我确认</strong>
-			<p>表单提交成功后，建议截图保存，方便后续核对。</p>
+			<strong>提交后添加微信确认</strong>
+			<p>表单提交成功后，扫码添加微信，方便后续核对。</p>
 		</div>
 	</section>
 
@@ -49,7 +48,7 @@
 					<strong>先提交表单</strong>
 				</div>
 				<p class="note">
-					表单内容按真实信息填写。提交后把微信号留在这里，后续我按微信联系你确认。
+					表单内容按真实信息填写。提交后扫码添加微信，后续我按微信联系你确认。
 				</p>
 			</section>
 		</aside>
@@ -57,7 +56,7 @@
 		<section class="workflow" aria-label="办理流程">
 			<div class="section-label">
 				<span>办理流程</span>
-				<h2>按顺序完成 3 步</h2>
+				<h2>按顺序完成 2 步</h2>
 			</div>
 
 			<article class="task-step">
@@ -73,24 +72,16 @@
 			<article class="task-step">
 				<div class="step-index">2</div>
 				<div class="step-main">
-					<p class="step-kicker">保存凭证</p>
-					<h3>提交后截图保存</h3>
-					<p>表单提交完成后，保存成功页截图。后续如果需要核对信息，会更快定位。</p>
-				</div>
-			</article>
-
-			<article class="task-step">
-				<div class="step-index">3</div>
-				<div class="step-main">
 					<p class="step-kicker">微信确认</p>
-					<h3>留下微信，等待后续对接</h3>
-					<div class="contact-row">
-						<label>
-							<span>微信号</span>
-							<input bind:value={wechat} placeholder="填写微信号，方便后续确认" />
-						</label>
+					<h3>添加微信二维码</h3>
+					<p>表单提交完成后，扫码添加微信并备注“兴业团办”，方便后续确认进度。</p>
+					<div class="qr-panel">
+						<img src={wechatQr} alt="微信二维码" loading="lazy" />
+						<div>
+							<strong>扫码添加微信</strong>
+							<span>建议先保存页面或截图，再用微信扫一扫识别二维码。</span>
+						</div>
 					</div>
-					<p class="contact-preview">登记预览：<strong>{wechat || '等待填写微信号'}</strong></p>
 				</div>
 			</article>
 		</section>
@@ -266,8 +257,7 @@
 	}
 
 	.note,
-	.step-main > p,
-	.contact-preview {
+	.step-main > p {
 		margin: 0;
 		color: #475569;
 		font-size: 14px;
@@ -332,45 +322,44 @@
 		background: #0f172a;
 	}
 
-	.contact-row {
-		max-width: 520px;
-		margin-top: 14px;
-	}
-
-	.contact-row label {
+	.qr-panel {
 		display: grid;
-		gap: 10px;
-		padding: 16px;
-		border: 1px solid #e2e8f0;
-		border-radius: 8px;
+		grid-template-columns: 190px minmax(0, 1fr);
+		align-items: center;
+		gap: 18px;
+		max-width: 620px;
+		margin-top: 16px;
+		padding: 18px;
+		border: 1px solid #d6deeb;
+		border-radius: 10px;
 		background: #f8fafc;
 	}
 
-	.contact-row span {
-		color: #64748b;
-		font-size: 13px;
-		font-weight: 900;
-	}
-
-	.contact-row input {
-		width: 100%;
-		box-sizing: border-box;
-		border: 1px solid #cbd5e1;
+	.qr-panel img {
+		width: 190px;
+		aspect-ratio: 1;
+		object-fit: contain;
+		border: 1px solid #e2e8f0;
 		border-radius: 8px;
-		padding: 13px 14px;
 		background: #fff;
-		color: #111827;
-		font-size: 16px;
 	}
 
-	.contact-preview {
-		margin-top: 10px;
+	.qr-panel strong,
+	.qr-panel span {
+		display: block;
 	}
 
-	.contact-preview strong {
+	.qr-panel strong {
+		margin-bottom: 8px;
 		color: #111827;
+		font-size: 20px;
 		font-weight: 900;
-		word-break: break-all;
+	}
+
+	.qr-panel span {
+		color: #475569;
+		font-size: 15px;
+		line-height: 1.7;
 	}
 
 	@media (max-width: 920px) {
@@ -433,6 +422,16 @@
 		.primary-action {
 			grid-column: 1 / -1;
 			width: 100%;
+		}
+
+		.qr-panel {
+			grid-template-columns: 1fr;
+			justify-items: center;
+			text-align: center;
+		}
+
+		.qr-panel img {
+			width: min(100%, 240px);
 		}
 	}
 </style>

@@ -464,10 +464,10 @@
 								target={isInternalUrl(site.url) ? undefined : '_blank'}
 								rel={isInternalUrl(site.url) ? undefined : 'noreferrer'}
 								onclick={(event) => openWithReminder(event, site)}
-							>
-								<span>{site.id === 1 ? 'TCB' : site.name.replace('乐天返利网', '').replace('返利网站', '')}</span>
-								<small>{site.id === 2 ? '新户 50 美金' : '最高 50 美金'}</small>
-							</a>
+								>
+									<span>{site.id === 1 ? '去 TCB 领取' : `去 ${site.name.replace('乐天返利网', '').replace('返利网站', '')} 注册`}</span>
+									<small>点击申请</small>
+								</a>
 						{/each}
 					</div>
 				</section>
@@ -503,11 +503,12 @@
 						</div>
 					</div>
 				</a>
-			{/if}
-			</div>
-			<div class="category-list" aria-label="分类筛选">
-			<button
-				type="button"
+				{/if}
+				</div>
+				<div class="sticky-category-panel">
+				<div class="category-list" aria-label="分类筛选">
+				<button
+					type="button"
 				class:active={activeCategory === '全部'}
 				onclick={() => (activeCategory = '全部')}
 			>
@@ -548,9 +549,10 @@
 					<p>微信公众号</p>
 					<h3>贝利说TV</h3>
 					<span>欢迎微信搜索关注，一起了解更多实用信息和最新内容。</span>
+					</div>
 				</div>
-			</div>
-		</aside>
+				</div>
+			</aside>
 
 		<section class="results" aria-live="polite">
 			<div class="results-head">
@@ -1255,8 +1257,6 @@
 	}
 
 	.category-rail {
-		position: sticky;
-		top: 18px;
 		display: grid;
 		gap: 8px;
 		min-width: 0;
@@ -1264,6 +1264,14 @@
 
 	.activity-strip,
 	.category-list {
+		display: grid;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	.sticky-category-panel {
+		position: sticky;
+		top: 18px;
 		display: grid;
 		gap: 8px;
 		min-width: 0;
@@ -1345,21 +1353,42 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
-		border: 1px solid rgba(15, 23, 42, 0.08);
+		border: 1px solid rgba(245, 158, 11, 0.48);
 		border-radius: 8px;
-		background: #111827;
-		color: #ffffff;
+		background: linear-gradient(135deg, #fff7ed, #ffffff 70%);
+		color: #111827;
 		padding: 9px 10px;
 		text-decoration: none;
-		box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+		box-shadow: 0 10px 22px rgba(180, 83, 9, 0.08);
 		transition:
 			transform 160ms ease,
+			border-color 160ms ease,
+			background 160ms ease,
 			box-shadow 160ms ease;
 	}
 
 	.cashback-boost-links a:hover {
+		border-color: rgba(245, 158, 11, 0.58);
+		background: linear-gradient(135deg, #ffffff, #fffbeb);
 		transform: translateY(-1px);
-		box-shadow: 0 14px 30px rgba(15, 23, 42, 0.16);
+		box-shadow: 0 14px 30px rgba(180, 83, 9, 0.14);
+	}
+
+	.cashback-boost-links a:nth-child(2) {
+		border-color: rgba(180, 83, 9, 0.26);
+		background: linear-gradient(135deg, #fffbeb, #ffffff 72%);
+		box-shadow: 0 10px 22px rgba(180, 83, 9, 0.06);
+	}
+
+	.cashback-boost-links a:nth-child(2):hover {
+		border-color: rgba(180, 83, 9, 0.4);
+		background: linear-gradient(135deg, #fef3c7, #ffffff 74%);
+		box-shadow: 0 14px 30px rgba(180, 83, 9, 0.1);
+	}
+
+	.cashback-boost-links a:focus-visible {
+		outline: 3px solid rgba(245, 158, 11, 0.32);
+		outline-offset: 2px;
 	}
 
 	.cashback-boost-links span,
@@ -1370,19 +1399,35 @@
 	}
 
 	.cashback-boost-links span {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		font-size: 14px;
 		font-weight: 850;
+	}
+
+	.cashback-boost-links span::after {
+		color: #d97706;
+		content: '→';
+		font-size: 13px;
+		font-weight: 900;
 	}
 
 	.cashback-boost-links small {
 		flex: 0 0 auto;
 		border-radius: 999px;
-		background: rgba(255, 255, 255, 0.12);
+		background: #fffbeb;
 		padding: 4px 7px;
-		color: #fde68a;
+		color: #92400e;
 		font-size: 11px;
 		font-weight: 800;
 	}
+
+	.cashback-boost-links a:nth-child(2) small {
+		background: #fef3c7;
+		color: #92400e;
+	}
+
 
 	.lemfi-boost {
 		display: grid;
@@ -2813,6 +2858,12 @@
 		}
 
 		.category-rail {
+			position: static;
+			display: grid;
+			gap: 12px;
+		}
+
+		.sticky-category-panel {
 			position: static;
 			display: grid;
 			gap: 12px;

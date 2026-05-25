@@ -386,6 +386,22 @@
 				把常用入口集中在一个干净的页面里，按分类筛选，快速找到返现网站、证券平台、支付工具、eSIM 和航空理赔等链接。
 			</p>
 		</div>
+		<div class="mobile-featured-marquee" aria-label="热门推荐">
+			<div class="marquee-track">
+				{#each marqueeSites as site}
+					<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} onclick={(event) => openWithReminder(event, site)}>
+						<span>{site.name}</span>
+						<small>{site.category}</small>
+					</a>
+				{/each}
+				{#each marqueeSites as site}
+					<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} aria-hidden="true" tabindex="-1" onclick={(event) => openWithReminder(event, site)}>
+						<span>{site.name}</span>
+						<small>{site.category}</small>
+					</a>
+				{/each}
+			</div>
+		</div>
 		<div class="search-panel">
 			<label for="search">搜索推荐</label>
 			<div class="search-row">
@@ -433,6 +449,7 @@
 
 	<section class="content">
 		<aside class="category-rail" aria-label="推荐分类">
+			<div class="activity-strip" aria-label="推荐活动">
 			{#if cashbackBoostSites.length}
 				<section class="cashback-boost" aria-label="高收益返利入口">
 					<div class="cashback-boost-head">
@@ -487,6 +504,8 @@
 					</div>
 				</a>
 			{/if}
+			</div>
+			<div class="category-list" aria-label="分类筛选">
 			<button
 				type="button"
 				class:active={activeCategory === '全部'}
@@ -513,6 +532,7 @@
 					+ 新增分类
 				</button>
 			{/if}
+			</div>
 			<div class="wechat-card" aria-label="关注公众号贝利说TV">
 				<div class="wechat-qr" aria-hidden="true">
 					{#if wechatQr}
@@ -898,6 +918,7 @@
 <style>
 	.shell {
 		min-height: 100vh;
+		overflow-x: hidden;
 		padding: 18px;
 	}
 
@@ -1134,6 +1155,10 @@
 		color: #166534;
 	}
 
+	.mobile-featured-marquee {
+		display: none;
+	}
+
 	.featured-marquee {
 		margin: 16px auto 0;
 		width: min(100%, 1180px);
@@ -1221,10 +1246,12 @@
 	.content {
 		margin: 18px auto 0;
 		display: grid;
+		width: min(100%, 1180px);
 		max-width: 1180px;
 		grid-template-columns: 260px minmax(0, 1fr);
 		gap: 18px;
 		align-items: start;
+		min-width: 0;
 	}
 
 	.category-rail {
@@ -1232,6 +1259,14 @@
 		top: 18px;
 		display: grid;
 		gap: 8px;
+		min-width: 0;
+	}
+
+	.activity-strip,
+	.category-list {
+		display: grid;
+		gap: 8px;
+		min-width: 0;
 	}
 
 	.category-rail button {
@@ -2779,23 +2814,68 @@
 
 		.category-rail {
 			position: static;
-			display: flex;
-			overflow-x: auto;
-			padding-bottom: 2px;
+			display: grid;
+			gap: 12px;
 		}
 
-		.category-rail button {
+		.activity-strip,
+		.category-list {
+			display: flex;
+			width: 100%;
+			max-width: 100%;
+			min-width: 0;
+			overflow-x: auto;
+			padding-bottom: 2px;
+			overscroll-behavior-x: contain;
+			scrollbar-width: none;
+		}
+
+		.activity-strip::-webkit-scrollbar,
+		.category-list::-webkit-scrollbar {
+			display: none;
+		}
+
+		.category-list button {
 			flex: 0 0 auto;
+			min-height: 44px;
+			gap: 8px;
+			padding: 9px 12px;
 			white-space: nowrap;
 		}
 
+		.category-list .category-label strong {
+			font-size: 14px;
+			line-height: 1;
+			white-space: nowrap;
+		}
+
+		.category-list .category-label small {
+			display: none;
+		}
+
+		.category-list button > span:last-child {
+			display: inline-grid;
+			min-width: 22px;
+			height: 22px;
+			place-items: center;
+			border-radius: 999px;
+			background: rgba(15, 23, 42, 0.06);
+			padding: 0 6px;
+			font-size: 11px;
+			opacity: 1;
+		}
+
+		.category-list button.active > span:last-child {
+			background: rgba(255, 255, 255, 0.14);
+		}
+
 		.cashback-boost {
-			flex: 0 0 276px;
+			flex: 0 0 min(276px, 82vw);
 			align-self: stretch;
 		}
 
 		.lemfi-boost {
-			flex: 0 0 276px;
+			flex: 0 0 min(276px, 82vw);
 			align-self: stretch;
 		}
 
@@ -2849,7 +2929,42 @@
 		}
 
 		.topbar {
-			align-items: flex-start;
+			display: grid;
+			grid-template-columns: 1fr;
+			gap: 12px;
+			padding-bottom: 14px;
+		}
+
+		.brand {
+			width: 100%;
+			gap: 10px;
+		}
+
+		.brand-mark {
+			height: 40px;
+			width: 40px;
+			border-radius: 10px;
+			font-size: 12px;
+		}
+
+		.brand strong {
+			font-size: 20px;
+			line-height: 1.18;
+		}
+
+		.brand small {
+			font-size: 12px;
+		}
+
+		.nav-actions {
+			width: 100%;
+			overflow-x: auto;
+			padding-bottom: 2px;
+			scrollbar-width: none;
+		}
+
+		.nav-actions::-webkit-scrollbar {
+			display: none;
 		}
 
 		.nav-actions a {
@@ -2857,16 +2972,108 @@
 		}
 
 		.nav-button {
-			padding: 8px 10px;
+			flex: 0 0 auto;
+			min-height: 40px;
+			padding: 8px 11px;
+			white-space: nowrap;
+		}
+
+		.user-entry {
+			max-width: 132px;
+		}
+
+		.icon-button {
+			flex: 0 0 40px;
+			height: 40px;
 		}
 
 		.hero {
-			margin-top: 18px;
-			padding: 24px;
+			margin-top: 12px;
+			gap: 12px;
+			padding: 14px;
+		}
+
+		.eyebrow,
+		.lead {
+			display: none;
 		}
 
 		.hero h1 {
-			font-size: 38px;
+			max-width: 250px;
+			font-size: 27px;
+			line-height: 1.08;
+		}
+
+		.search-panel {
+			padding: 10px;
+		}
+
+		.search-panel label {
+			display: none;
+		}
+
+		.search-row {
+			grid-template-columns: minmax(0, 1fr) 40px;
+			gap: 7px;
+		}
+
+		.search-row input,
+		.search-row button {
+			min-height: 40px;
+		}
+
+		.search-row input {
+			padding: 0 12px;
+			font-size: 13px;
+		}
+
+		.mobile-featured-marquee {
+			display: block;
+			overflow: hidden;
+			margin: 2px 0 0;
+			mask-image: linear-gradient(to right, #000 86%, transparent);
+		}
+
+		.shell > .featured-marquee {
+			display: none;
+		}
+
+		.mobile-featured-marquee .marquee-track {
+			gap: 8px;
+			animation-duration: 38s;
+		}
+
+		.mobile-featured-marquee .featured-link {
+			flex-basis: 160px;
+			height: 58px;
+			padding: 10px;
+			background: rgba(255, 255, 255, 0.94);
+			box-shadow: none;
+		}
+
+		.mobile-featured-marquee .featured-link span {
+			color: #111827;
+			font-size: 13px;
+			font-weight: 800;
+		}
+
+		.mobile-featured-marquee .featured-link small {
+			margin-top: 4px;
+			font-size: 11px;
+		}
+
+		.quick-stats {
+			gap: 6px;
+			margin-top: 8px;
+		}
+
+		.quick-stats span {
+			padding: 5px 8px;
+			font-size: 11px;
+		}
+
+		.quick-stats span:nth-child(n + 3) {
+			display: none;
 		}
 
 		.site-grid {

@@ -119,9 +119,6 @@
 			.map((id) => sites.find((site) => site.id === id))
 			.filter((site): site is Site => Boolean(site))
 	);
-	const lemfiBoostSite = $derived(
-		sites.find((site) => /lemfi/i.test(`${site.name} ${site.url}`)) ?? null
-	);
 
 	const selectedTags = $derived(parseTags(editor.tags));
 	const tagOptions = $derived(
@@ -450,15 +447,15 @@
 	<section class="content">
 		<aside class="category-rail" aria-label="推荐分类">
 			<div class="activity-strip" aria-label="推荐活动">
-			{#if cashbackBoostSites.length}
-				<section class="cashback-boost" aria-label="高收益返利入口">
-					<div class="cashback-boost-head">
-						<span>不能错过的返利活动</span>
-						<strong>注册使用就可得<em>最高 50 美金</em></strong>
-					</div>
-					<p>美国开户、机票酒店、信用卡消费前，先从返利入口进入，多一次奖励机会。</p>
-					<div class="cashback-boost-links">
-						{#each cashbackBoostSites as site}
+				{#if cashbackBoostSites.length}
+					<section class="cashback-boost" aria-label="高收益返利入口">
+						<div class="cashback-boost-head">
+							<span>不能错过的返利活动</span>
+							<strong>注册使用就可得<em>最高 50 美金</em></strong>
+						</div>
+						<p>美国开户、机票酒店、信用卡消费前，先从返利入口进入，多一次奖励机会。</p>
+						<div class="cashback-boost-links">
+							{#each cashbackBoostSites as site}
 							<a
 								href={normalizeUrl(site.url)}
 								target={isInternalUrl(site.url) ? undefined : '_blank'}
@@ -468,44 +465,12 @@
 									<span>{site.id === 1 ? '去 TCB 领取' : `去 ${site.name.replace('乐天返利网', '').replace('返利网站', '')} 注册`}</span>
 									<small>点击申请</small>
 								</a>
-						{/each}
-					</div>
-				</section>
-			{/if}
-			{#if lemfiBoostSite}
-				<a
-					class="lemfi-boost"
-					href={normalizeUrl(lemfiBoostSite.url)}
-					target={isInternalUrl(lemfiBoostSite.url) ? undefined : '_blank'}
-					rel={isInternalUrl(lemfiBoostSite.url) ? undefined : 'noreferrer'}
-					aria-label="LemFi 新用户红包"
-					onclick={(event) => openWithReminder(event, lemfiBoostSite)}
-				>
-					<div class="lemfi-boost-top">
-						<span>跨境汇款推荐</span>
-						<i aria-hidden="true"></i>
-					</div>
-					<div class="lemfi-poster">
-						<div class="lemfi-logo-row">
-							<strong>LemFi</strong>
-							<small>International Payments</small>
+							{/each}
 						</div>
-						<div class="lemfi-prize">
-							<span>使用邀请码 baily</span>
-							<strong>$50</strong>
-						</div>
-						<p>新用户获得 50 美金返现</p>
-						<div class="lemfi-features">
-							<span>低成本手续费</span>
-							<span>实时超优汇率</span>
-							<span>微信官方合作伙伴</span>
-							<span>几分钟到账</span>
-						</div>
-					</div>
-				</a>
+					</section>
 				{/if}
-				</div>
-				<div class="sticky-category-panel">
+			</div>
+			<div class="sticky-category-panel">
 				<div class="category-list" aria-label="分类筛选">
 				<button
 					type="button"
@@ -1426,140 +1391,6 @@
 	.cashback-boost-links a:nth-child(2) small {
 		background: #fef3c7;
 		color: #92400e;
-	}
-
-
-	.lemfi-boost {
-		display: grid;
-		gap: 10px;
-		border: 1px solid rgba(16, 185, 129, 0.28);
-		border-radius: 8px;
-		background:
-			linear-gradient(135deg, rgba(236, 253, 245, 0.96), rgba(255, 255, 255, 0.88) 62%),
-			#ffffff;
-		padding: 12px;
-		color: #111827;
-		text-decoration: none;
-		box-shadow: 0 14px 36px rgba(16, 185, 129, 0.1);
-		transition:
-			transform 160ms ease,
-			box-shadow 160ms ease;
-	}
-
-	.lemfi-boost:hover {
-		transform: translateY(-1px);
-		box-shadow: 0 18px 42px rgba(16, 185, 129, 0.15);
-	}
-
-	.lemfi-boost-top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
-		color: #047857;
-		font-size: 13px;
-		font-weight: 850;
-	}
-
-	.lemfi-boost-top i {
-		display: block;
-		flex: 0 0 30px;
-		height: 2px;
-		border-radius: 999px;
-		background: #10b981;
-	}
-
-	.lemfi-poster {
-		display: grid;
-		gap: 10px;
-		overflow: hidden;
-		border: 1px solid rgba(16, 185, 129, 0.16);
-		border-radius: 8px;
-		background: rgba(255, 255, 255, 0.78);
-		padding: 12px;
-		color: #111827;
-	}
-
-	.lemfi-logo-row {
-		display: flex;
-		align-items: end;
-		justify-content: space-between;
-		gap: 8px;
-	}
-
-	.lemfi-logo-row strong {
-		color: #111827;
-		font-size: 30px;
-		font-weight: 950;
-		line-height: 1;
-		letter-spacing: 0;
-	}
-
-	.lemfi-logo-row small {
-		max-width: 88px;
-		color: #64748b;
-		font-size: 8px;
-		font-weight: 850;
-		line-height: 1.1;
-		text-align: right;
-	}
-
-	.lemfi-poster p {
-		margin: 0;
-		border-radius: 8px;
-		background: #ecfdf5;
-		color: #047857;
-		padding: 8px 10px;
-		font-size: 13px;
-		font-weight: 800;
-		line-height: 1.2;
-	}
-
-	.lemfi-poster p {
-		width: 100%;
-	}
-
-	.lemfi-prize {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
-		border-top: 1px solid rgba(15, 23, 42, 0.08);
-		padding-top: 10px;
-	}
-
-	.lemfi-prize span {
-		color: #334155;
-		font-size: 14px;
-		font-weight: 800;
-		line-height: 1.35;
-	}
-
-	.lemfi-prize strong {
-		color: #059669;
-		font-size: 42px;
-		font-weight: 950;
-		line-height: 1;
-	}
-
-	.lemfi-features {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 7px;
-		margin-top: 2px;
-	}
-
-	.lemfi-features span {
-		display: grid;
-		min-height: 26px;
-		place-items: center;
-		border-radius: 999px;
-		background: #f1f5f9;
-		color: #475569;
-		padding: 4px 6px;
-		font-size: 10px;
-		font-weight: 850;
-		text-align: center;
 	}
 
 	.add-category-button {
@@ -2659,11 +2490,6 @@
 		color: #92400e;
 	}
 
-	:global(body.dark) .lemfi-boost {
-		border-color: rgba(226, 232, 240, 0.12);
-		background: rgba(15, 23, 42, 0.86);
-	}
-
 	:global(body.dark) .brand small,
 	:global(body.dark) .featured-link small,
 	:global(body.dark) .results-head p,
@@ -2921,11 +2747,6 @@
 		}
 
 		.cashback-boost {
-			flex: 0 0 min(276px, 82vw);
-			align-self: stretch;
-		}
-
-		.lemfi-boost {
 			flex: 0 0 min(276px, 82vw);
 			align-self: stretch;
 		}

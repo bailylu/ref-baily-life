@@ -401,7 +401,7 @@
 					{data.user.display_name || data.user.email}
 				</a>
 			{:else}
-				<a class="nav-button user-entry account-link" href="/sign-in"><span class="desktop-label">登录会员</span><span class="mobile-label">会员</span></a>
+				<a class="nav-button account-link" href="/sign-in"><span class="desktop-label">登录会员</span><span class="mobile-label">会员</span></a>
 			{/if}
 			{#if data.loggedIn}
 				<button type="button" class="nav-button" onclick={() => openCreateSite()}>新增推荐</button>
@@ -2118,6 +2118,10 @@
 		margin-top: 24px;
 	}
 
+	.reminder-actions .primary-button {
+		border: 1px solid rgba(15, 23, 42, 0.16);
+	}
+
 	.modal-close {
 		position: absolute;
 		top: 18px;
@@ -2447,6 +2451,13 @@
 
 	:global(body.dark) .reminder-note p {
 		color: #f1f5f9;
+	}
+
+	:global(body.dark) .reminder-actions .primary-button {
+		border-color: rgba(147, 197, 253, 0.34);
+		background: rgba(15, 23, 42, 0.3);
+		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+		color: #f8fafc;
 	}
 
 	:global(body.dark) .reminder-qr-panel,

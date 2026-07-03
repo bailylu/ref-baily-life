@@ -9,7 +9,6 @@
 
 	let query = $state('');
 	let activeCategory = $state('全部');
-	let darkMode = $state(false);
 	let brokenLogoIds = $state(new Set<number>());
 	let copiedSiteId = $state<number | null>(null);
 
@@ -26,8 +25,7 @@
 	const editModeStorageKey = 'ref-baily-edit-mode';
 	const adminEditMode = $derived(Boolean(data.loggedIn && editMode));
 	let showLogin = $state(false);
-	let showUserPanel = $state(false);
-	let userMode = $state<'login' | 'register'>('login');
+	let showBackButton = $state(false);
 	let showSiteEditor = $state(false);
 	let showCategoryEditor = $state(false);
 	let reminderSite = $state<Site | null>(null);
@@ -50,6 +48,8 @@
 
 	const wechatQr = '/wechat-qrcode.jpg';
 	const reminderQr = '/reminder-qrcode.jpg';
+	const creatorLogo = '/baily-avatar.jpg';
+	const creatorServiceUrl = 'https://wx.zsxq.com/group/15555858118552';
 
 	const footerNotes = [
 		{
@@ -308,10 +308,53 @@
 		}
 	}
 
-	$effect(() => {
-		if (typeof document !== 'undefined') {
-			document.body.classList.toggle('dark', darkMode);
+	function backToProjects() {
+		if (typeof window === 'undefined') return;
+		const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+		const fallbackUrl = 'https://www.baily.life/#skills';
+		const isAllowedReturn = (value: string) => {
+			try {
+				const url = new URL(value);
+				const host = url.hostname;
+				return host === 'localhost' || host === '127.0.0.1' || host === 'baily.life' || host.endsWith('.baily.life');
+			} catch {
+				return false;
+			}
+		};
+		if (returnTo && isAllowedReturn(returnTo)) {
+			window.location.href = returnTo;
+			return;
 		}
+		if (document.referrer && isAllowedReturn(document.referrer)) {
+			window.history.back();
+			return;
+		}
+		window.location.href = fallbackUrl;
+	}
+
+	function canReturnToProjects() {
+		if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+		const isAllowedReturn = (value: string) => {
+			try {
+				const url = new URL(value);
+				const host = url.hostname;
+				return host === 'localhost' || host === '127.0.0.1' || host === 'baily.life' || host.endsWith('.baily.life');
+			} catch {
+				return false;
+			}
+		};
+		const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+		return Boolean((returnTo && isAllowedReturn(returnTo)) || (document.referrer && isAllowedReturn(document.referrer)));
+	}
+
+	$effect(() => {
+		if (typeof window === 'undefined' || typeof document === 'undefined') return;
+		const media = window.matchMedia('(prefers-color-scheme: dark)');
+		const syncSystemTheme = () => document.body.classList.toggle('dark', media.matches);
+		syncSystemTheme();
+		showBackButton = canReturnToProjects();
+		media.addEventListener('change', syncSystemTheme);
+		return () => media.removeEventListener('change', syncSystemTheme);
 	});
 
 	$effect(() => {
@@ -328,7 +371,7 @@
 </script>
 
 <svelte:head>
-	<title>贝利真心为你推荐 — ref.baily.life</title>
+	<title>贝利真心为你推荐</title>
 	<meta
 		name="description"
 		content="贝利说推荐入口，收集返现、开户、支付、eSIM、理赔和实用工具链接。"
@@ -347,16 +390,19 @@
 			</span>
 		</a>
 		<nav class="nav-actions" aria-label="页面操作">
+			{#if showBackButton}
+				<button type="button" class="back-button" onclick={backToProjects}>← 返回项目选择</button>
+			{/if}
 			<a href="https://www.baily.life" target="_blank" rel="noreferrer">主页</a>
-			<a href="https://card.baily.life" target="_blank" rel="noreferrer">卡片</a>
-			<button type="button" class="nav-button user-entry" onclick={() => (showUserPanel = true)}>
-				{#if data.user}
+			<a href={creatorServiceUrl} target="_blank" rel="noreferrer">知识星球</a>
+			{#if data.user}
+				<a class="nav-button user-entry account-link" href="/">
 					<span>{data.user.vip_status === 'active' ? 'VIP' : '账号'}</span>
 					{data.user.display_name || data.user.email}
-				{:else}
-					登录/注册
-				{/if}
-			</button>
+				</a>
+			{:else}
+				<a class="nav-button user-entry account-link" href="/sign-in"><span class="desktop-label">登录会员</span><span class="mobile-label">会员</span></a>
+			{/if}
 			{#if data.loggedIn}
 				<button type="button" class="nav-button" onclick={() => openCreateSite()}>新增推荐</button>
 				<button type="button" class="nav-button" onclick={() => (showCategoryEditor = true)}>新分类</button>
@@ -366,12 +412,7 @@
 				<form method="POST" action="?/logout">
 					<button class="nav-button" onclick={() => setAdminEditMode(false)}>退出</button>
 				</form>
-			{:else}
-				<button type="button" class="nav-button" onclick={() => (showLogin = true)}>管理</button>
 			{/if}
-			<button type="button" class="icon-button" aria-label="切换深色模式" onclick={() => (darkMode = !darkMode)}>
-				{darkMode ? '☀' : '◐'}
-			</button>
 		</nav>
 	</header>
 
@@ -380,7 +421,7 @@
 			<p class="eyebrow">Baily's referral desk</p>
 			<h1>返现、开户、工具和好物推荐</h1>
 			<p class="lead">
-				把常用入口集中在一个干净的页面里，按分类筛选，快速找到返现网站、证券平台、支付工具、eSIM 和航空理赔等链接。
+				精选我自己常用和认真筛过的返利、开户、信用卡、券商、支付、eSIM、旅行理赔和实用好物入口，帮你少走弯路，多拿奖励，快速找到真正值得点开的链接。
 			</p>
 		</div>
 		<div class="mobile-featured-marquee" aria-label="热门推荐">
@@ -412,9 +453,6 @@
 				<button type="button" aria-label="清空搜索" onclick={() => (query = '')}>×</button>
 			</div>
 			<div class="quick-stats">
-				<span>{sites.length} 个链接</span>
-				<span>{categories.length} 个分类</span>
-				<span>标签筛选</span>
 				{#if data.user?.vip_status === 'active'}<span>VIP 已开通</span>{/if}
 				{#if data.loggedIn}<span>管理模式已登录</span>{/if}
 			</div>
@@ -516,6 +554,11 @@
 					<span>欢迎微信搜索关注，一起了解更多实用信息和最新内容。</span>
 					</div>
 				</div>
+				<section class="creator-card creator-card-side" aria-label="加入知识星球">
+					<h3>加入贝利的知识星球</h3>
+					<p>成为贝利星球云居民，请贝利喝杯咖啡吧！</p>
+					<a href={creatorServiceUrl} target="_blank" rel="noreferrer">立即加入</a>
+				</section>
 				</div>
 			</aside>
 
@@ -532,7 +575,27 @@
 				<div class="empty">没有找到匹配的推荐链接。</div>
 			{:else}
 				<div class="site-grid">
-					{#each visibleSites as site}
+					{#each visibleSites as site, index}
+						{#if !adminEditMode && !query.trim() && index === Math.min(6, visibleSites.length - 1)}
+							<article class="site-card creator-site-card" aria-label="知识星球">
+								<a class="card-link" href={creatorServiceUrl} target="_blank" rel="noreferrer" aria-label="加入知识星球"></a>
+								<div class="site-logo creator-logo" aria-hidden="true">
+									<img src={creatorLogo} alt="" loading="lazy" />
+								</div>
+								<div class="site-main">
+									<div class="site-title-row">
+										<h3>加入贝利的知识星球</h3>
+										<span>↗</span>
+									</div>
+									<p>成为贝利星球云居民，请贝利喝杯咖啡吧！</p>
+									<div class="site-meta">
+										<span>知识星球</span>
+										<span>实用信息</span>
+										<span>会员服务</span>
+									</div>
+								</div>
+							</article>
+						{/if}
 						<article class="site-card" class:editing={adminEditMode} class:featured={Boolean(site.featured)} class:hidden={Boolean(data.loggedIn && site.hide)}>
 							{#if site.featured}
 								<span class="featured-star" aria-label="精选推荐">★</span>
@@ -603,12 +666,22 @@
 		</section>
 	</section>
 
+	<section class="creator-card creator-card-footer" aria-label="推荐站搭建服务">
+		<div>
+			<span>想拥有自己的推荐站？</span>
+			<h3>加入知识星球，一起搭建推荐入口、整理返利资源、建立互推机制。</h3>
+		</div>
+		<a href={creatorServiceUrl} target="_blank" rel="noreferrer">查看知识星球</a>
+	</section>
+
 	<section class="site-notes" aria-label="网站说明">
 		<footer class="site-footer">
 			{#each footerNotes as note}
 				<a href={'#' + note.id}>{note.label}</a>
 			{/each}
-			<a href="https://www.baily.life" target="_blank" rel="noreferrer">baily.life</a>
+			{#if !data.loggedIn}
+				<button type="button" class="admin-secret-button" onclick={() => (showLogin = true)}>管理入口</button>
+			{/if}
 		</footer>
 	</section>
 
@@ -622,110 +695,6 @@
 					<input name="password" type="password" placeholder="管理密码" required />
 					<button class="primary-button">登录</button>
 				</form>
-			</section>
-		</div>
-	{/if}
-
-	{#if showUserPanel}
-		<div class="auth-page-backdrop" role="button" tabindex="0" aria-label="关闭账号窗口" onclick={(event) => { if (event.currentTarget === event.target) showUserPanel = false; }} onkeydown={(event) => closeOnBackdropKey(event, () => (showUserPanel = false))}>
-			<section class="auth-page" role="dialog" aria-modal="true" tabindex="-1">
-				<div class="auth-side">
-					<div class="auth-side-actions">
-						<button type="button" class="auth-back-link" onclick={() => (showUserPanel = false)}>← 返回首页</button>
-						<span>{data.user ? '账号权益同步中' : userMode === 'login' ? '已有账号直接登录' : '新用户开始使用'}</span>
-					</div>
-					<h2>{data.user ? '管理你的账号' : userMode === 'login' ? '登录你的账号' : '创建你的账号'}</h2>
-					<p>
-						{data.user
-							? '更新联系方式、开通 VIP，并同步到贝利统一会员中心。'
-							: userMode === 'login'
-								? '输入邮箱和密码即可登录。'
-								: '填写邮箱和密码，开始同步你的会员权益。'}
-					</p>
-				</div>
-				<div class="auth-card">
-					<button class="auth-card-close" type="button" aria-label="关闭账号窗口" onclick={() => (showUserPanel = false)}>×</button>
-				{#if data.user}
-					<h2>推荐站账号</h2>
-					<p>一站登录，解锁并同步所有贝利网站精彩会员权益内容。</p>
-					<div class="account-panel">
-						<span>{data.user.vip_status === 'active' ? 'VIP 用户' : '普通用户'}</span>
-						<strong>{data.user.display_name || data.user.email}</strong>
-						{#if data.user.crm_uid}<small>CRM UID：{data.user.crm_uid}</small>{/if}
-					</div>
-					<form method="POST" action="?/updateContact" class="auth-form">
-						<label>
-							邮箱
-							<input name="email" type="email" value={data.user.email} required />
-						</label>
-						<label>
-							显示名称
-							<input name="display_name" value={data.user.display_name} placeholder="贝利朋友" />
-						</label>
-						<label>
-							微信
-							<input name="wechat" value={data.user.wechat} placeholder="可选" />
-						</label>
-						<label>
-							Telegram
-							<input name="telegram" value={data.user.telegram} placeholder="可选" />
-						</label>
-						<button class="primary-button">更新联系方式</button>
-					</form>
-					<div class="account-actions">
-						<form method="POST" action="?/openVip">
-							<button class="primary-button" disabled={data.user.vip_status === 'active'}>
-								{data.user.vip_status === 'active' ? 'VIP 已开通' : '开通 VIP'}
-							</button>
-						</form>
-						<form method="POST" action="?/logoutUser">
-							<button class="secondary-button">退出账号</button>
-						</form>
-					</div>
-				{:else}
-					<h2>{userMode === 'login' ? '登录推荐站账号' : '注册推荐站账号'}</h2>
-					<p>一站登录，解锁并同步所有贝利网站精彩会员权益内容。</p>
-					<div class="auth-switch auth-card-tabs" role="tablist" aria-label="账号模式">
-						<button type="button" class:active={userMode === 'register'} onclick={() => (userMode = 'register')}>
-							<strong>注册</strong>
-							<small>新用户开始使用</small>
-						</button>
-						<button type="button" class:active={userMode === 'login'} onclick={() => (userMode = 'login')}>
-							<strong>登录</strong>
-							<small>已有账号返回</small>
-						</button>
-					</div>
-					{#if userMode === 'login'}
-						<form method="POST" action="?/loginUser" class="auth-form">
-							<label>
-								邮箱
-								<input name="email" type="email" placeholder="you@example.com" required autocomplete="email" />
-							</label>
-							<label>
-								密码
-								<input name="password" type="password" placeholder="至少 6 位" required autocomplete="current-password" />
-							</label>
-							<button class="primary-button">登录</button>
-						</form>
-					{:else}
-						<form method="POST" action="?/registerUser" class="auth-form">
-							<label>
-								邮箱
-								<input name="email" type="email" placeholder="you@example.com" required autocomplete="email" />
-							</label>
-							<label>
-								显示名称
-								<input name="display_name" placeholder="贝利朋友" autocomplete="name" />
-							</label>
-							<label>
-								密码
-								<input name="password" type="password" placeholder="至少 6 位" required autocomplete="new-password" minlength="6" />
-							</label>
-							<button class="primary-button">注册并登录</button>
-						</form>
-					{/if}
-				{/if}
-				</div>
 			</section>
 		</div>
 	{/if}
@@ -969,13 +938,24 @@
 
 	.nav-actions a,
 	.nav-button,
-	.icon-button {
+	.back-button {
 		border: 1px solid rgba(15, 23, 42, 0.1);
 		border-radius: 8px;
 		background: rgba(255, 255, 255, 0.7);
 		color: #334155;
 		padding: 9px 12px;
 		font-size: 14px;
+	}
+
+	.back-button {
+		border-color: rgba(37, 99, 235, 0.18);
+		background: #111827;
+		color: #ffffff;
+		font-weight: 750;
+	}
+
+	.back-button:hover {
+		background: #1d4ed8;
 	}
 
 	.nav-actions form {
@@ -1007,8 +987,12 @@
 		font-weight: 850;
 	}
 
-	.icon-button {
-		width: 40px;
+	.account-link {
+		text-decoration: none;
+	}
+
+	.mobile-label {
+		display: none;
 	}
 
 	.hero {
@@ -1428,6 +1412,7 @@
 		border-color: #111827;
 		background: #111827;
 		color: #ffffff;
+		box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
 	}
 
 	.category-rail button > span:last-child {
@@ -1538,6 +1523,104 @@
 		line-height: 1.45;
 	}
 
+	.creator-card {
+		position: relative;
+		overflow: hidden;
+		border: 1px solid rgba(20, 184, 166, 0.18);
+		border-radius: 8px;
+		background:
+			linear-gradient(135deg, rgba(240, 253, 250, 0.88), rgba(255, 255, 255, 0.94) 48%, rgba(255, 251, 235, 0.76)),
+			#ffffff;
+		box-shadow: 0 14px 34px rgba(15, 23, 42, 0.05);
+	}
+
+	.creator-card::after {
+		content: '';
+		position: absolute;
+		right: -42px;
+		top: -58px;
+		width: 148px;
+		height: 148px;
+		border: 1px solid rgba(20, 184, 166, 0.14);
+		border-radius: 999px;
+		background: rgba(20, 184, 166, 0.06);
+	}
+
+	.creator-card > * {
+		position: relative;
+		z-index: 1;
+	}
+
+	.creator-card span {
+		display: inline-flex;
+		width: fit-content;
+		border-radius: 999px;
+		background: rgba(20, 184, 166, 0.12);
+		color: #0f766e;
+		padding: 5px 9px;
+		font-size: 12px;
+		font-weight: 800;
+		line-height: 1;
+	}
+
+	.creator-card h3 {
+		margin: 10px 0 0;
+		color: #111827;
+		font-size: 20px;
+		line-height: 1.2;
+	}
+
+	.creator-card p {
+		margin: 10px 0 0;
+		color: #475569;
+		font-size: 14px;
+		line-height: 1.6;
+	}
+
+	.creator-card a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 8px;
+		text-decoration: none;
+		font-weight: 800;
+	}
+
+	.creator-card-side {
+		padding: 14px;
+	}
+
+	.creator-card-side a {
+		margin-top: 12px;
+		width: 100%;
+		background: #111827;
+		color: #ffffff;
+		padding: 10px 12px;
+		font-size: 13px;
+	}
+
+	.creator-card-footer {
+		display: none;
+		margin: 24px auto 0;
+		max-width: 1180px;
+		padding: 18px;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+	}
+
+	.creator-card-footer h3 {
+		font-size: 18px;
+	}
+
+	.creator-card-footer a {
+		flex: 0 0 auto;
+		background: #111827;
+		color: #ffffff;
+		padding: 12px 16px;
+		font-size: 13px;
+	}
+
 	.results {
 		min-width: 0;
 	}
@@ -1600,6 +1683,18 @@
 		background:
 			linear-gradient(135deg, rgba(255, 251, 235, 0.92), rgba(255, 255, 255, 0.88) 42%),
 			rgba(255, 255, 255, 0.82);
+	}
+
+	.creator-site-card {
+		border-color: rgba(20, 184, 166, 0.2);
+		background:
+			linear-gradient(135deg, rgba(240, 253, 250, 0.92), rgba(255, 255, 255, 0.88) 46%, rgba(255, 251, 235, 0.58)),
+			rgba(255, 255, 255, 0.84);
+	}
+
+	.creator-logo {
+		background: #f8fafc;
+		border: 1px solid rgba(15, 23, 42, 0.06);
 	}
 
 	.site-card.hidden {
@@ -1861,222 +1956,28 @@
 		text-underline-offset: 3px;
 	}
 
-	.auth-page-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 60;
-		overflow: auto;
-		background:
-			radial-gradient(circle at 10% 0%, rgba(37, 99, 235, 0.34), transparent 30%),
-			linear-gradient(115deg, #101827 0%, #08111f 56%, #0d2a3c 100%);
-		padding: clamp(28px, 6vw, 84px);
-	}
-
-	.auth-page {
-		display: grid;
-		min-height: calc(100vh - clamp(56px, 12vw, 168px));
-		max-width: 1720px;
-		margin: 0 auto;
-		grid-template-columns: minmax(320px, 0.9fr) minmax(460px, 680px);
-		gap: clamp(44px, 8vw, 140px);
-		align-items: center;
-	}
-
-	.auth-side {
-		color: #ffffff;
-	}
-
-	.auth-side-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 14px;
-		align-items: center;
-		margin-bottom: 34px;
-	}
-
-	.auth-side-actions span,
-	.auth-back-link {
-		display: inline-flex;
-		align-items: center;
-		min-height: 38px;
-		border-radius: 999px;
-		font-weight: 850;
-	}
-
-	.auth-back-link {
+	.admin-secret-button {
 		border: 0;
 		background: transparent;
-		color: #cbd5e1;
+		color: #64748b;
+		font: inherit;
+		font-weight: 650;
+		line-height: 1.4;
 		padding: 0;
-		font-size: 17px;
+		cursor: pointer;
 	}
 
-	.auth-side-actions span {
-		border: 1px solid rgba(94, 234, 212, 0.34);
-		background: rgba(20, 83, 45, 0.5);
-		color: #bbf7d0;
-		padding: 0 16px;
-		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-	}
-
-	.auth-side h2 {
-		margin: 0;
-		font-size: clamp(46px, 7vw, 78px);
-		line-height: 1.08;
-		letter-spacing: 0;
-	}
-
-	.auth-side p {
-		max-width: 560px;
-		margin: 28px 0 0;
-		color: #cbd5e1;
-		font-size: clamp(20px, 2.2vw, 28px);
-		font-weight: 760;
-		line-height: 1.45;
-	}
-
-	.auth-card {
-		position: relative;
-		border: 1px solid rgba(226, 232, 240, 0.95);
-		border-radius: 34px;
-		background:
-			linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.98)),
-			#ffffff;
-		padding: clamp(24px, 4vw, 48px);
-		box-shadow: 0 34px 110px rgba(5, 12, 26, 0.32);
-	}
-
-	.auth-card-close {
-		position: absolute;
-		top: 22px;
-		right: 22px;
-		display: grid;
-		width: 44px;
-		height: 44px;
-		place-items: center;
-		border: 1px solid #dbe3ef;
-		border-radius: 16px;
-		background: #ffffff;
-		color: #475569;
-		font-size: 26px;
-	}
-
-	.auth-card h2 {
-		margin: 34px 0 0;
+	.admin-secret-button:hover,
+	.admin-secret-button:focus-visible {
 		color: #111827;
-		font-size: clamp(34px, 4vw, 48px);
-		line-height: 1.12;
-	}
-
-	.auth-card p {
-		margin: 14px 0 0;
-		color: #64748b;
-		font-size: 18px;
-		font-weight: 680;
-		line-height: 1.55;
-	}
-
-	.auth-card-tabs {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 12px;
-		margin: 0 0 40px;
-		border-radius: 24px;
-		background: #eef3fb;
-		padding: 12px;
-		box-shadow: inset 0 0 0 1px rgba(203, 213, 225, 0.28);
-	}
-
-	.auth-card-tabs button {
-		display: grid;
-		gap: 7px;
-		min-height: 94px;
-		border: 1px solid transparent;
-		border-radius: 18px;
-		background: #ffffff;
-		color: #64748b;
-		padding: 16px;
-		font: inherit;
-		box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
-	}
-
-	.auth-card-tabs button.active {
-		background: #2f64e7;
-		color: #ffffff;
-		box-shadow: 0 18px 38px rgba(47, 100, 231, 0.28);
-	}
-
-	.auth-card-tabs strong,
-	.auth-card-tabs small {
-		display: block;
-	}
-
-	.auth-card-tabs strong {
-		font-size: 22px;
-	}
-
-	.auth-card-tabs small {
-		font-size: 14px;
-		font-weight: 760;
-		opacity: 0.72;
-	}
-
-	.auth-form {
-		display: grid;
-		gap: 22px;
-		margin-top: 34px;
-	}
-
-	.auth-form label {
-		display: grid;
-		gap: 10px;
-		color: #334155;
-		font-size: 15px;
-		font-weight: 850;
-	}
-
-	.auth-form input {
-		width: 100%;
-		min-height: 58px;
-		border: 1px solid #cbd5e1;
-		border-radius: 16px;
-		background: #ffffff;
-		color: #111827;
-		padding: 0 18px;
-		font: inherit;
-		font-size: 17px;
+		text-decoration: underline;
+		text-underline-offset: 3px;
 		outline: none;
 	}
 
-	.auth-form input:focus {
-		border-color: #2f64e7;
-		box-shadow: 0 0 0 4px rgba(47, 100, 231, 0.12);
-	}
-
-	.auth-card .primary-button,
-	.auth-card .secondary-button {
-		min-height: 60px;
-		border-radius: 16px;
-		font-size: 20px;
-	}
-
-	.auth-card .primary-button {
-		background: #2f64e7;
-		color: #ffffff;
-		box-shadow: 0 18px 40px rgba(47, 100, 231, 0.22);
-	}
-
-	.auth-card .secondary-button {
-		border: 1px solid #dbe3ef;
-		background: #ffffff;
-		color: #475569;
-		box-shadow: none;
-	}
-
-	.auth-card .account-panel {
-		border-radius: 18px;
-		background: #f8fafc;
-		padding: 18px;
+	.admin-secret-button:focus-visible {
+		border-radius: 4px;
+		box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
 	}
 
 	.modal-backdrop {
@@ -2235,64 +2136,6 @@
 		display: grid;
 		gap: 14px;
 		margin-top: 18px;
-	}
-
-	.auth-switch,
-	.account-actions {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 8px;
-		margin-top: 18px;
-	}
-
-	.auth-switch button {
-		border: 1px solid #dbe3ef;
-		border-radius: 8px;
-		background: #f8fafc;
-		color: #475569;
-		padding: 10px 12px;
-		font: inherit;
-		font-weight: 850;
-	}
-
-	.auth-switch button.active {
-		border-color: #111827;
-		background: #111827;
-		color: #ffffff;
-	}
-
-	.account-panel {
-		display: grid;
-		gap: 4px;
-		margin-top: 18px;
-		border: 1px solid #dbe3ef;
-		border-radius: 12px;
-		background: #f8fafc;
-		padding: 14px;
-	}
-
-	.account-panel span {
-		color: #16a34a;
-		font-size: 12px;
-		font-weight: 850;
-	}
-
-	.account-panel strong {
-		overflow-wrap: anywhere;
-		font-size: 18px;
-	}
-
-	.account-panel small {
-		color: #64748b;
-		font-size: 12px;
-	}
-
-	.account-actions form {
-		margin: 0;
-	}
-
-	.account-actions button {
-		width: 100%;
 	}
 
 	.site-editor-form {
@@ -2459,8 +2302,13 @@
 	}
 
 	:global(body.dark) .category-rail button.active {
+		border-color: #f8fafc;
 		background: #f8fafc;
 		color: #111827;
+	}
+
+	:global(body.dark) .category-rail button.active .category-label small {
+		color: rgba(17, 24, 39, 0.68);
 	}
 
 	:global(body.dark) .cashback-boost {
@@ -2501,7 +2349,6 @@
 
 	:global(body.dark) .nav-actions a,
 	:global(body.dark) .nav-button,
-	:global(body.dark) .icon-button,
 	:global(body.dark) .featured-link,
 	:global(body.dark) .category-rail button,
 	:global(body.dark) .site-card,
@@ -2537,13 +2384,18 @@
 			rgba(15, 23, 42, 0.74);
 	}
 
+	:global(body.dark) .creator-site-card {
+		border-color: rgba(45, 212, 191, 0.2);
+		background:
+			linear-gradient(135deg, rgba(19, 78, 74, 0.28), rgba(15, 23, 42, 0.78) 46%, rgba(30, 41, 59, 0.74)),
+			rgba(15, 23, 42, 0.74);
+	}
+
 	:global(body.dark) .modal,
 	:global(body.dark) .modal-close,
 	:global(body.dark) .modal input,
 	:global(body.dark) .modal select,
 	:global(body.dark) .modal textarea,
-	:global(body.dark) .account-panel,
-	:global(body.dark) .auth-switch button,
 	:global(body.dark) .card-actions button,
 	:global(body.dark) .secondary-button,
 	:global(body.dark) .reminder-note,
@@ -2561,19 +2413,40 @@
 	}
 
 	:global(body.dark) .reminder-modal {
+		border-color: rgba(96, 165, 250, 0.46);
 		background:
-			radial-gradient(circle at 16% 0%, rgba(30, 64, 175, 0.32), transparent 34%),
-			#111827;
+			radial-gradient(circle at 16% 0%, rgba(59, 130, 246, 0.3), transparent 35%),
+			linear-gradient(145deg, #172554, #0f172a 62%);
+		box-shadow:
+			0 0 0 1px rgba(96, 165, 250, 0.18),
+			0 28px 80px rgba(0, 0, 0, 0.5);
+		color: #f8fafc;
+	}
+
+	:global(body.dark) .reminder-modal h2 {
+		color: #f8fafc;
 	}
 
 	:global(body.dark) .modal .modal-eyebrow,
 	:global(body.dark) .reminder-icon {
-		background: rgba(30, 41, 59, 0.96);
-		color: #bfdbfe;
+		border-color: rgba(147, 197, 253, 0.22);
+		background: rgba(37, 99, 235, 0.24);
+		color: #dbeafe;
+	}
+
+	:global(body.dark) .reminder-modal .modal-close {
+		border-color: rgba(147, 197, 253, 0.24);
+		background: rgba(15, 23, 42, 0.54);
+		color: #dbeafe;
+	}
+
+	:global(body.dark) .reminder-note {
+		border-color: rgba(147, 197, 253, 0.18);
+		background: rgba(15, 23, 42, 0.36);
 	}
 
 	:global(body.dark) .reminder-note p {
-		color: #e5e7eb;
+		color: #f1f5f9;
 	}
 
 	:global(body.dark) .reminder-qr-panel,
@@ -2586,27 +2459,6 @@
 		color: #475569;
 	}
 
-	:global(body.dark) .auth-card,
-	:global(body.dark) .auth-card .account-panel,
-	:global(body.dark) .auth-card-tabs button,
-	:global(body.dark) .auth-form input,
-	:global(body.dark) .auth-card .secondary-button {
-		background: #ffffff;
-		color: #111827;
-	}
-
-	:global(body.dark) .auth-card p,
-	:global(body.dark) .auth-card .account-panel small,
-	:global(body.dark) .auth-card-tabs button {
-		color: #64748b;
-	}
-
-	:global(body.dark) .auth-card-tabs button.active,
-	:global(body.dark) .auth-card .primary-button {
-		background: #2f64e7;
-		color: #ffffff;
-	}
-
 	:global(body.dark) .site-logo {
 		background: #1e293b;
 		color: #bfdbfe;
@@ -2615,6 +2467,38 @@
 	:global(body.dark) .wechat-card {
 		border-color: rgba(226, 232, 240, 0.1);
 		background: rgba(15, 23, 42, 0.62);
+	}
+
+	:global(body.dark) .creator-card {
+		border-color: rgba(45, 212, 191, 0.18);
+		background:
+			linear-gradient(135deg, rgba(19, 78, 74, 0.54), rgba(15, 23, 42, 0.86) 48%, rgba(69, 26, 3, 0.28)),
+			#111827;
+		box-shadow: 0 14px 34px rgba(0, 0, 0, 0.18);
+	}
+
+	:global(body.dark) .creator-card::after {
+		border-color: rgba(45, 212, 191, 0.18);
+		background: rgba(45, 212, 191, 0.08);
+	}
+
+	:global(body.dark) .creator-card span {
+		background: rgba(45, 212, 191, 0.14);
+		color: #99f6e4;
+	}
+
+	:global(body.dark) .creator-card h3 {
+		color: #f8fafc;
+	}
+
+	:global(body.dark) .creator-card p {
+		color: #cbd5e1;
+	}
+
+	:global(body.dark) .creator-card-side a {
+		background: #2dd4bf;
+		color: #042f2e;
+		box-shadow: 0 10px 22px rgba(45, 212, 191, 0.18);
 	}
 
 	:global(body.dark) .wechat-qr {
@@ -2664,20 +2548,6 @@
 	}
 
 	@media (max-width: 980px) {
-		.auth-page {
-			min-height: auto;
-			grid-template-columns: 1fr;
-			gap: 28px;
-		}
-
-		.auth-side h2 {
-			font-size: 44px;
-		}
-
-		.auth-side p {
-			font-size: 20px;
-		}
-
 		.hero,
 		.content {
 			grid-template-columns: 1fr;
@@ -2705,6 +2575,12 @@
 			padding-bottom: 2px;
 			overscroll-behavior-x: contain;
 			scrollbar-width: none;
+		}
+
+		.activity-strip {
+			display: block;
+			overflow: visible;
+			padding-bottom: 0;
 		}
 
 		.activity-strip::-webkit-scrollbar,
@@ -2747,68 +2623,148 @@
 		}
 
 		.cashback-boost {
-			flex: 0 0 min(276px, 82vw);
+			width: 100%;
 			align-self: stretch;
+			box-sizing: border-box;
+		}
+
+		.cashback-boost-links {
+			grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 		}
 
 		.wechat-card {
 			display: none;
 		}
+
+		.creator-card-side {
+			display: none;
+		}
+
+		.creator-card-footer {
+			display: flex;
+		}
 	}
 
 	@media (max-width: 680px) {
-		.auth-page-backdrop {
-			padding: 18px;
-		}
-
-		.auth-side-actions {
-			margin-bottom: 22px;
-		}
-
-		.auth-side h2 {
-			font-size: 34px;
-		}
-
-		.auth-card {
-			border-radius: 22px;
-			padding: 18px;
-		}
-
-		.auth-card-tabs {
-			gap: 8px;
-			border-radius: 18px;
-			padding: 8px;
-			margin-bottom: 28px;
-		}
-
-		.auth-card-tabs button {
-			min-height: 78px;
-			border-radius: 14px;
-			padding: 12px;
-		}
-
-		.auth-card h2 {
-			margin-top: 30px;
-			font-size: 30px;
-		}
-
-		.account-actions {
-			grid-template-columns: 1fr;
-		}
-
 		.shell {
 			padding: 12px;
 		}
 
-		.topbar {
+		.cashback-boost {
+			position: relative;
 			display: grid;
-			grid-template-columns: 1fr;
-			gap: 12px;
+			width: 100%;
+			gap: 10px;
+			border-color: rgba(245, 158, 11, 0.34);
+			border-radius: 12px;
+			background:
+				linear-gradient(135deg, rgba(255, 247, 237, 0.98), rgba(255, 255, 255, 0.92) 48%, rgba(239, 246, 255, 0.88)),
+				#ffffff;
+			padding: 12px;
+			box-shadow: 0 16px 42px rgba(180, 83, 9, 0.12);
+		}
+
+		.cashback-boost::before {
+			position: absolute;
+			inset: 0 0 auto;
+			height: 4px;
+			border-radius: 12px 12px 0 0;
+			background: linear-gradient(90deg, #f59e0b, #2563eb);
+			content: '';
+		}
+
+		.cashback-boost-head {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: end;
+			gap: 10px;
+		}
+
+		.cashback-boost-head span {
+			grid-column: 1 / -1;
+			width: fit-content;
+			padding: 5px 8px;
+			font-size: 11px;
+		}
+
+		.cashback-boost-head strong {
+			display: block;
+			min-width: 0;
+			font-size: 15px;
+			line-height: 1.2;
+		}
+
+		.cashback-boost-head strong em {
+			display: block;
+			margin-top: 1px;
+			color: #b45309;
+			font-size: 29px;
+			line-height: 0.98;
+		}
+
+		.cashback-boost p {
+			display: -webkit-box;
+			overflow: hidden;
+			color: #475569;
+			font-size: 12px;
+			line-height: 1.45;
+			line-clamp: 2;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+		}
+
+		.cashback-boost-links {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 8px;
+		}
+
+		.cashback-boost-links a,
+		.cashback-boost-links a:nth-child(2) {
+			display: grid;
+			min-height: 58px;
+			align-content: center;
+			justify-items: start;
+			gap: 5px;
+			border-color: rgba(245, 158, 11, 0.34);
+			border-radius: 10px;
+			background: rgba(255, 255, 255, 0.78);
+			padding: 10px;
+			box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+		}
+
+		.cashback-boost-links a:nth-child(2) {
+			border-color: rgba(37, 99, 235, 0.22);
+		}
+
+		.cashback-boost-links span {
+			max-width: 100%;
+			font-size: 13px;
+			line-height: 1.2;
+		}
+
+		.cashback-boost-links small,
+		.cashback-boost-links a:nth-child(2) small {
+			background: transparent;
+			padding: 0;
+			color: #d97706;
+			font-size: 11px;
+			line-height: 1;
+		}
+
+		.cashback-boost-links a:nth-child(2) small {
+			color: #2563eb;
+		}
+
+		.topbar {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 10px;
 			padding-bottom: 14px;
 		}
 
 		.brand {
-			width: 100%;
+			min-width: 0;
 			gap: 10px;
 		}
 
@@ -2820,7 +2776,7 @@
 		}
 
 		.brand strong {
-			font-size: 20px;
+			font-size: 18px;
 			line-height: 1.18;
 		}
 
@@ -2829,7 +2785,8 @@
 		}
 
 		.nav-actions {
-			width: 100%;
+			width: auto;
+			flex: 0 0 auto;
 			overflow-x: auto;
 			padding-bottom: 2px;
 			scrollbar-width: none;
@@ -2839,24 +2796,41 @@
 			display: none;
 		}
 
-		.nav-actions a {
-			display: none;
+		.nav-actions a,
+		.nav-button,
+		.back-button {
+			flex: 0 0 auto;
+			min-height: 34px;
+			padding: 7px 9px;
+			border-radius: 7px;
+			font-size: 13px;
+			white-space: nowrap;
 		}
 
 		.nav-button {
 			flex: 0 0 auto;
+			min-height: 34px;
+			padding: 7px 9px;
+			white-space: nowrap;
+		}
+
+		.back-button {
+			flex: 0 0 auto;
 			min-height: 40px;
-			padding: 8px 11px;
+			padding: 8px 12px;
 			white-space: nowrap;
 		}
 
 		.user-entry {
-			max-width: 132px;
+			max-width: 86px;
 		}
 
-		.icon-button {
-			flex: 0 0 40px;
-			height: 40px;
+		.desktop-label {
+			display: none;
+		}
+
+		.mobile-label {
+			display: inline;
 		}
 
 		.hero {
@@ -2899,6 +2873,24 @@
 			font-size: 13px;
 		}
 
+		.site-meta code {
+			display: none;
+		}
+
+		.results-head p {
+			display: none;
+		}
+
+		.results-head {
+			justify-content: flex-end;
+			margin-top: -2px;
+			margin-bottom: 10px;
+		}
+
+		.results-head > div {
+			display: none;
+		}
+
 		.mobile-featured-marquee {
 			display: block;
 			overflow: hidden;
@@ -2931,7 +2923,21 @@
 
 		.mobile-featured-marquee .featured-link small {
 			margin-top: 4px;
+			color: #475569;
 			font-size: 11px;
+		}
+
+		:global(body.dark) .mobile-featured-marquee .featured-link {
+			border-color: rgba(226, 232, 240, 0.18);
+			background: rgba(248, 250, 252, 0.96);
+		}
+
+		:global(body.dark) .mobile-featured-marquee .featured-link span {
+			color: #111827;
+		}
+
+		:global(body.dark) .mobile-featured-marquee .featured-link small {
+			color: #475569;
 		}
 
 		.quick-stats {
@@ -2950,6 +2956,25 @@
 
 		.site-grid {
 			grid-template-columns: 1fr;
+		}
+
+		.creator-card p {
+			font-size: 13px;
+			line-height: 1.55;
+		}
+
+		.creator-card-footer {
+			display: grid;
+			margin-top: 18px;
+			padding: 16px;
+		}
+
+		.creator-card-footer h3 {
+			font-size: 17px;
+		}
+
+		.creator-card-footer a {
+			width: 100%;
 		}
 
 		.featured-link {
@@ -3022,7 +3047,7 @@
 		}
 
 		:global(body.dark) .reminder-actions {
-			background: linear-gradient(to bottom, rgba(17, 24, 39, 0), #111827 32%);
+			background: linear-gradient(to bottom, rgba(15, 23, 42, 0), #0f172a 32%);
 		}
 
 		.reminder-actions .primary-button,

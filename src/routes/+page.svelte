@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ClerkAuth from '$lib/ClerkAuth.svelte';
 	import type { Category, Site } from '$lib/ref-data';
 	import type { ActionData, PageData } from './$types';
 
@@ -11,6 +12,7 @@
 	let activeCategory = $state('全部');
 	let brokenLogoIds = $state(new Set<number>());
 	let copiedSiteId = $state<number | null>(null);
+	let showMemberLogin = $state(false);
 
 	function copyLink(event: MouseEvent, site: Site) {
 		event.preventDefault();
@@ -25,7 +27,7 @@
 	const editModeStorageKey = 'ref-baily-edit-mode';
 	const adminEditMode = $derived(Boolean(data.loggedIn && editMode));
 	let showLogin = $state(false);
-	let showBackButton = $state(false);
+	let mobileMenuOpen = $state(false);
 	let showSiteEditor = $state(false);
 	let showCategoryEditor = $state(false);
 	let reminderSite = $state<Site | null>(null);
@@ -50,6 +52,17 @@
 	const reminderQr = '/reminder-qrcode.jpg';
 	const creatorLogo = '/baily-avatar.jpg';
 	const creatorServiceUrl = 'https://wx.zsxq.com/group/15555858118552';
+
+	// 贝利说旗下其他站点，链接都已实测可访问
+	const siblingProducts = [
+		{ name: '贝利说TV', url: 'https://www.baily.life' },
+		{ name: '美卡之路', url: 'https://meika.baily.life' },
+		{ name: '贝利卡管家', url: 'https://card.baily.life' },
+		{ name: '买分快报', url: 'https://points.baily.life' },
+		{ name: '美国地址库', url: 'https://dizhi.baily.life' },
+		{ name: '记一笔', url: 'https://jyb.baily.life' },
+		{ name: 'Will', url: 'https://will.baily.life' }
+	];
 
 	const footerNotes = [
 		{
@@ -308,51 +321,39 @@
 		}
 	}
 
-	function backToProjects() {
-		if (typeof window === 'undefined') return;
-		const returnTo = new URLSearchParams(window.location.search).get('returnTo');
-		const fallbackUrl = 'https://www.baily.life/#skills';
-		const isAllowedReturn = (value: string) => {
-			try {
-				const url = new URL(value);
-				const host = url.hostname;
-				return host === 'localhost' || host === '127.0.0.1' || host === 'baily.life' || host.endsWith('.baily.life');
-			} catch {
-				return false;
-			}
-		};
-		if (returnTo && isAllowedReturn(returnTo)) {
-			window.location.href = returnTo;
-			return;
-		}
-		if (document.referrer && isAllowedReturn(document.referrer)) {
-			window.history.back();
-			return;
-		}
-		window.location.href = fallbackUrl;
+	function clearSearchOnEscape(event: KeyboardEvent) {
+		if (event.key === 'Escape') query = '';
 	}
 
-	function canReturnToProjects() {
-		if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-		const isAllowedReturn = (value: string) => {
-			try {
-				const url = new URL(value);
-				const host = url.hostname;
-				return host === 'localhost' || host === '127.0.0.1' || host === 'baily.life' || host.endsWith('.baily.life');
-			} catch {
-				return false;
-			}
+	$effect(() => {
+		if (typeof document === 'undefined') return;
+		if (!mobileMenuOpen) return;
+
+		const onDocumentClick = (event: MouseEvent) => {
+			const target = event.target as HTMLElement | null;
+			// 开关按钮自己负责切换，别在冒泡阶段又被关掉
+			if (target?.closest('.nav-toggle')) return;
+			// 菜单项点完就收起，其余点击视为点在外面
+			mobileMenuOpen = false;
 		};
-		const returnTo = new URLSearchParams(window.location.search).get('returnTo');
-		return Boolean((returnTo && isAllowedReturn(returnTo)) || (document.referrer && isAllowedReturn(document.referrer)));
-	}
+
+		document.addEventListener('click', onDocumentClick);
+		return () => document.removeEventListener('click', onDocumentClick);
+	});
 
 	$effect(() => {
 		if (typeof window === 'undefined' || typeof document === 'undefined') return;
 		const media = window.matchMedia('(prefers-color-scheme: dark)');
 		const syncSystemTheme = () => document.body.classList.toggle('dark', media.matches);
 		syncSystemTheme();
-		showBackButton = canReturnToProjects();
+		// 兼容 /sign-in 跳转：?login=1 时直接打开弹窗
+		const params = new URLSearchParams(window.location.search);
+		if (params.get('login') === '1' && !data.user) {
+			showMemberLogin = true;
+			params.delete('login');
+			const next = `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`;
+			window.history.replaceState({}, '', next);
+		}
 		media.addEventListener('change', syncSystemTheme);
 		return () => media.removeEventListener('change', syncSystemTheme);
 	});
@@ -389,19 +390,37 @@
 				<small>ref.baily.life</small>
 			</span>
 		</a>
-		<nav class="nav-actions" aria-label="页面操作">
-			{#if showBackButton}
-				<button type="button" class="back-button" onclick={backToProjects}>← 返回项目选择</button>
-			{/if}
+		<div class="nav-wrap">
+			<button
+				type="button"
+				class="nav-toggle"
+				aria-expanded={mobileMenuOpen}
+				aria-controls="topbar-nav"
+				aria-label={mobileMenuOpen ? '关闭菜单' : '打开菜单'}
+				onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+			>
+				<span aria-hidden="true">{mobileMenuOpen ? '✕' : '☰'}</span>
+			</button>
+			<nav id="topbar-nav" class="nav-actions" class:open={mobileMenuOpen} aria-label="页面操作">
 			<a href="https://www.baily.life" target="_blank" rel="noreferrer">主页</a>
 			<a href={creatorServiceUrl} target="_blank" rel="noreferrer">知识星球</a>
 			{#if data.user}
-				<a class="nav-button user-entry account-link" href="/">
+				<a
+					class="nav-button user-entry account-link"
+					href="/"
+					title={data.user.display_name || data.user.email}
+				>
 					<span>{data.user.vip_status === 'active' ? 'VIP' : '账号'}</span>
-					{data.user.display_name || data.user.email}
+					已登录
 				</a>
 			{:else}
-				<a class="nav-button account-link" href="/sign-in"><span class="desktop-label">登录会员</span><span class="mobile-label">会员</span></a>
+				<button
+					type="button"
+					class="nav-button account-link"
+					onclick={() => (showMemberLogin = true)}
+				>
+					<span class="desktop-label">登录 / 注册</span><span class="mobile-label">登录</span>
+				</button>
 			{/if}
 			{#if data.loggedIn}
 				<button type="button" class="nav-button" onclick={() => openCreateSite()}>新增推荐</button>
@@ -413,7 +432,8 @@
 					<button class="nav-button" onclick={() => setAdminEditMode(false)}>退出</button>
 				</form>
 			{/if}
-		</nav>
+			</nav>
+		</div>
 	</header>
 
 	<section class="hero">
@@ -424,31 +444,16 @@
 				精选我自己常用和认真筛过的返利、开户、信用卡、券商、支付、eSIM、旅行理赔和实用好物入口，帮你少走弯路，多拿奖励，快速找到真正值得点开的链接。
 			</p>
 		</div>
-		<div class="mobile-featured-marquee" aria-label="热门推荐">
-			<div class="marquee-track">
-				{#each marqueeSites as site}
-					<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} onclick={(event) => openWithReminder(event, site)}>
-						<span>{site.name}</span>
-						<small>{site.category}</small>
-					</a>
-				{/each}
-				{#each marqueeSites as site}
-					<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} aria-hidden="true" tabindex="-1" onclick={(event) => openWithReminder(event, site)}>
-						<span>{site.name}</span>
-						<small>{site.category}</small>
-					</a>
-				{/each}
-			</div>
-		</div>
 		<div class="search-panel">
 			<label for="search">搜索推荐</label>
-			<div class="search-row">
+			<div class="hero-search-row">
 				<input
 					id="search"
 					bind:value={query}
 					type="search"
 					placeholder="输入 Rakuten、eSIM、证券、AirHelp..."
 					autocomplete="off"
+					onkeydown={clearSearchOnEscape}
 				/>
 				<button type="button" aria-label="清空搜索" onclick={() => (query = '')}>×</button>
 			</div>
@@ -464,6 +469,23 @@
 			{/if}
 		</div>
 	</section>
+
+	<div class="mobile-featured-marquee" aria-label="热门推荐">
+			<div class="marquee-track">
+				{#each marqueeSites as site}
+					<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} onclick={(event) => openWithReminder(event, site)}>
+						<span>{site.name}</span>
+						<small>{site.category}</small>
+					</a>
+				{/each}
+				{#each marqueeSites as site}
+					<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} aria-hidden="true" tabindex="-1" onclick={(event) => openWithReminder(event, site)}>
+						<span>{site.name}</span>
+						<small>{site.category}</small>
+					</a>
+				{/each}
+			</div>
+		</div>
 
 	<section class="featured-marquee" aria-label="热门推荐">
 		<div class="marquee-track">
@@ -568,7 +590,23 @@
 					<p>当前分类</p>
 					<h2>{query.trim() ? '搜索结果' : activeCategory}</h2>
 				</div>
-				<span>{visibleSites.length} 个结果</span>
+				<div class="results-tools">
+					<div class="search-row">
+						<label class="visually-hidden" for="search-mobile">搜索推荐</label>
+						<input
+							id="search-mobile"
+							bind:value={query}
+							type="search"
+							placeholder="搜索 Rakuten、eSIM、证券..."
+							autocomplete="off"
+							onkeydown={clearSearchOnEscape}
+						/>
+						{#if query}
+							<button type="button" aria-label="清空搜索" onclick={() => (query = '')}>×</button>
+						{/if}
+					</div>
+					<span>{visibleSites.length} 个结果</span>
+				</div>
 			</div>
 
 			{#if visibleSites.length === 0}
@@ -676,17 +714,79 @@
 
 	<section class="site-notes" aria-label="网站说明">
 		<footer class="site-footer">
-			{#each footerNotes as note}
-				<a href={'#' + note.id}>{note.label}</a>
-			{/each}
-			{#if !data.loggedIn}
-				<button type="button" class="admin-secret-button" onclick={() => (showLogin = true)}>管理入口</button>
-			{/if}
+			<div class="footer-main">
+				<div class="footer-brand">
+					<h2>贝利真心为你推荐</h2>
+					<p>
+						精选我自己常用和认真筛过的返利、开户、信用卡、券商、支付、eSIM 和实用好物入口，帮你少走弯路，多拿奖励。
+					</p>
+				</div>
+
+				<nav class="footer-col" aria-label="站内">
+					<h2>站内</h2>
+					<ul>
+						{#each footerNotes.filter((note) => note.id === 'usage-note' || note.id === 'update-note') as note}
+							<li><a href={'#' + note.id}>{note.label}</a></li>
+						{/each}
+						<li><a href={creatorServiceUrl} target="_blank" rel="noreferrer">知识星球</a></li>
+					</ul>
+				</nav>
+
+				<nav class="footer-col" aria-label="条款">
+					<h2>条款</h2>
+					<ul>
+						{#each footerNotes.filter((note) => note.id === 'privacy-note' || note.id === 'disclaimer-note') as note}
+							<li><a href={'#' + note.id}>{note.label}</a></li>
+						{/each}
+					</ul>
+				</nav>
+			</div>
+
+			<nav class="footer-products" aria-label="贝利的其他项目">
+				<h2>贝利的其他项目</h2>
+				<ul>
+					{#each siblingProducts as product}
+						<li><a href={product.url} target="_blank" rel="noreferrer">{product.name}</a></li>
+					{/each}
+				</ul>
+			</nav>
+
+			<div class="footer-bottom">
+				<span>© {new Date().getFullYear()} 贝利真心为你推荐</span>
+				<p class="footer-disclaimer">本站部分外链为推荐链接，不影响你的价格与权益。</p>
+				{#if !data.loggedIn}
+					<button type="button" class="admin-secret-button" onclick={() => (showLogin = true)}>管理入口</button>
+				{/if}
+			</div>
 		</footer>
 	</section>
 
+	{#if showMemberLogin}
+		<div
+			class="modal-backdrop member-login-backdrop"
+			role="button"
+			tabindex="0"
+			aria-label="关闭登录窗口"
+			onclick={(event) => {
+				if (event.currentTarget === event.target) showMemberLogin = false;
+			}}
+			onkeydown={(event) => closeOnBackdropKey(event, () => (showMemberLogin = false))}
+		>
+			<section class="modal member-login-modal" role="dialog" aria-modal="true" aria-label="登录或注册" tabindex="-1">
+				<button class="modal-close" type="button" onclick={() => (showMemberLogin = false)}>×</button>
+				{#if data.clerkConfigured}
+					{#key showMemberLogin}
+						<ClerkAuth mode="sign-in" publishableKey={data.clerkPublishableKey} />
+					{/key}
+				{:else}
+					<p class="member-login-error">Clerk 环境变量尚未配置完整。</p>
+				{/if}
+			</section>
+		</div>
+	{/if}
+
 	{#if showLogin}
-		<div class="modal-backdrop" role="button" tabindex="0" aria-label="关闭登录窗口" onclick={(event) => { if (event.currentTarget === event.target) showLogin = false; }} onkeydown={(event) => closeOnBackdropKey(event, () => (showLogin = false))}>
+		<div class="modal-backdrop" role="button" tabindex="0" aria-label="关闭管理模式窗口" onclick={(event) => { if (event.currentTarget === event.target) showLogin = false; }} onkeydown={(event) => closeOnBackdropKey(event, () => (showLogin = false))}>
 			<section class="modal small-modal" role="dialog" aria-modal="true" tabindex="-1">
 				<button class="modal-close" type="button" onclick={() => (showLogin = false)}>×</button>
 				<h2>进入管理模式</h2>
@@ -772,79 +872,122 @@
 					{#if editor.id}
 						<input type="hidden" name="id" value={editor.id} />
 					{/if}
-					<label class="wide">
-						链接
-						<div class="url-row">
-							<input name="url" bind:value={editor.url} placeholder="https://example.com" />
-							<button type="button" onclick={fetchMetadata} disabled={fetchingMetadata}>
-								{fetchingMetadata ? '获取中' : '自动获取'}
-							</button>
-						</div>
-					</label>
-					<label>
-						名称
-						<input name="name" bind:value={editor.name} required />
-					</label>
-					<label>
-						分类
-						<select name="category" bind:value={editor.category}>
-							{#each categories as category}
-								<option value={category.name}>{category.name}</option>
-							{/each}
-						</select>
-					</label>
-					<label class="wide">
-						提醒备注
-						<input name="desc" bind:value={editor.desc} />
-					</label>
-					<label class="wide">
-						教程 URL
-						<input name="tutorial_url" bind:value={editor.tutorialUrl} placeholder="https://..." />
-					</label>
-					<label class="wide checkbox-row">
-						<input name="reminder_qr" type="checkbox" bind:checked={editor.showReminderQr} />
-						提醒弹窗显示统一二维码
-					</label>
-					<div class="tag-editor wide">
-						标签
-						<input name="tags" type="hidden" value={editor.tags} />
-						<div class="selected-tags" aria-label="已选标签">
-							{#if selectedTags.length}
-								{#each selectedTags as tag}
-									<button type="button" class="tag-chip selected" onclick={() => toggleEditorTag(tag)}>
-										{tag}
-										<span aria-hidden="true">×</span>
+
+					<fieldset class="form-section">
+						<legend>基本信息</legend>
+						<div class="field-grid">
+							<label class="wide">
+								链接
+								<div class="url-row">
+									<input name="url" bind:value={editor.url} placeholder="https://example.com" />
+									<button type="button" onclick={fetchMetadata} disabled={fetchingMetadata}>
+										{fetchingMetadata ? '获取中' : '自动获取'}
 									</button>
-								{/each}
-							{:else}
-								<span class="tag-empty">还没有选择标签</span>
-							{/if}
+								</div>
+								<small class="field-hint">填好链接点「自动获取」，可自动补全名称和图标。</small>
+							</label>
+							<label>
+								名称
+								<input name="name" bind:value={editor.name} required />
+							</label>
+							<label>
+								分类
+								<select name="category" bind:value={editor.category}>
+									{#each categories as category}
+										<option value={category.name}>{category.name}</option>
+									{/each}
+								</select>
+							</label>
 						</div>
-						<div class="tag-add-row">
-							<input bind:value={tagDraft} placeholder="输入新标签" onkeydown={addEditorTagOnKey} />
-							<button type="button" onclick={addEditorTag} disabled={!tagDraft.trim()}>添加</button>
+					</fieldset>
+
+					<fieldset class="form-section">
+						<legend>说明与提醒</legend>
+						<div class="field-grid">
+							<label class="wide">
+								提醒备注
+								<input name="desc" bind:value={editor.desc} placeholder="点击前想让访客先知道的条件或风险" />
+							</label>
+							<label class="wide">
+								教程 URL
+								<input name="tutorial_url" bind:value={editor.tutorialUrl} placeholder="/rakuten-guide 或 https://..." />
+							</label>
+							<label class="wide toggle-row">
+								<input name="reminder_qr" type="checkbox" bind:checked={editor.showReminderQr} />
+								<span>
+									提醒弹窗显示统一二维码
+									<small>弹出提醒时，一并展示公众号二维码。</small>
+								</span>
+							</label>
 						</div>
-						<div class="tag-options" aria-label="可选标签">
-							{#each tagOptions as tag}
-								<button type="button" class="tag-chip" class:selected={selectedTags.includes(tag)} onclick={() => toggleEditorTag(tag)}>
-									{tag}
-								</button>
-							{/each}
+					</fieldset>
+
+					<fieldset class="form-section">
+						<legend>标签</legend>
+						<div class="tag-editor">
+							<input name="tags" type="hidden" value={editor.tags} />
+							<div class="selected-tags" aria-label="已选标签">
+								{#if selectedTags.length}
+									{#each selectedTags as tag}
+										<button type="button" class="tag-chip selected" onclick={() => toggleEditorTag(tag)}>
+											{tag}
+											<span aria-hidden="true">×</span>
+										</button>
+									{/each}
+								{:else}
+									<span class="tag-empty">还没有选择标签</span>
+								{/if}
+							</div>
+							<div class="tag-add-row">
+								<input bind:value={tagDraft} placeholder="输入新标签" onkeydown={addEditorTagOnKey} />
+								<button type="button" onclick={addEditorTag} disabled={!tagDraft.trim()}>添加</button>
+							</div>
+							<details class="tag-library">
+								<summary>从已有标签里挑（{tagOptions.length}）</summary>
+								<div class="tag-options" aria-label="可选标签">
+									{#each tagOptions as tag}
+										<button type="button" class="tag-chip" class:selected={selectedTags.includes(tag)} onclick={() => toggleEditorTag(tag)}>
+											{tag}
+										</button>
+									{/each}
+								</div>
+							</details>
 						</div>
+					</fieldset>
+
+					<fieldset class="form-section">
+						<legend>展示方式</legend>
+						<div class="field-grid">
+							<label>
+								排序
+								<input name="sort" type="number" bind:value={editor.sort} />
+								<small class="field-hint">数字越小越靠前。</small>
+							</label>
+							<div class="checks">
+								<label class="toggle-row compact">
+									<input name="featured" type="checkbox" bind:checked={editor.featured} />
+									<span>精选<small>首页加星标</small></span>
+								</label>
+								<label class="toggle-row compact">
+									<input name="hidden" type="checkbox" bind:checked={editor.hidden} />
+									<span>隐藏<small>只有管理模式可见</small></span>
+								</label>
+							</div>
+							<details class="advanced-block wide" open={Boolean(editor.logo)}>
+								<summary>图标设置</summary>
+								<label>
+									Logo URL 或 data:image
+									<textarea name="logo" bind:value={editor.logo} rows="3"></textarea>
+									<small class="field-hint">留空时自动用站点 favicon。</small>
+								</label>
+							</details>
+						</div>
+					</fieldset>
+
+					<div class="form-actions">
+						<button type="button" class="secondary-button" onclick={() => (showSiteEditor = false)}>取消</button>
+						<button class="primary-button">{editor.id ? '保存修改' : '新增推荐'}</button>
 					</div>
-					<label>
-						排序
-						<input name="sort" type="number" bind:value={editor.sort} />
-					</label>
-					<label class="wide">
-						Logo URL 或 data:image
-						<textarea name="logo" bind:value={editor.logo} rows="3"></textarea>
-					</label>
-					<div class="checks wide">
-						<label><input name="featured" type="checkbox" bind:checked={editor.featured} /> 精选</label>
-						<label><input name="hidden" type="checkbox" bind:checked={editor.hidden} /> 隐藏</label>
-					</div>
-					<button class="primary-button wide">{editor.id ? '保存修改' : '新增推荐'}</button>
 				</form>
 			</section>
 		</div>
@@ -930,6 +1073,27 @@
 		font-weight: 650;
 	}
 
+	.nav-wrap {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.nav-toggle {
+		order: 3;
+		display: none;
+	}
+
+	.visually-hidden {
+		position: absolute;
+		height: 1px;
+		width: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
 	.nav-actions {
 		display: flex;
 		align-items: center;
@@ -937,25 +1101,13 @@
 	}
 
 	.nav-actions a,
-	.nav-button,
-	.back-button {
+	.nav-button {
 		border: 1px solid rgba(15, 23, 42, 0.1);
 		border-radius: 8px;
 		background: rgba(255, 255, 255, 0.7);
 		color: #334155;
 		padding: 9px 12px;
 		font-size: 14px;
-	}
-
-	.back-button {
-		border-color: rgba(37, 99, 235, 0.18);
-		background: #111827;
-		color: #ffffff;
-		font-weight: 750;
-	}
-
-	.back-button:hover {
-		background: #1d4ed8;
 	}
 
 	.nav-actions form {
@@ -970,11 +1122,8 @@
 
 	.user-entry {
 		display: inline-flex;
-		max-width: 190px;
 		align-items: center;
 		gap: 7px;
-		overflow: hidden;
-		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
@@ -1049,29 +1198,93 @@
 		font-weight: 700;
 	}
 
-	.search-row {
+	.hero-search-row {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 42px;
 		gap: 8px;
 	}
 
-	.search-row input,
-	.search-row button {
+	.hero-search-row input,
+	.hero-search-row button {
 		min-height: 46px;
 		border: 1px solid rgba(255, 255, 255, 0.14);
 		border-radius: 8px;
 		background: rgba(255, 255, 255, 0.94);
 		color: #111827;
+		font: inherit;
 	}
 
-	.search-row input {
+	.hero-search-row input {
 		width: 100%;
 		padding: 0 14px;
 		outline: none;
 	}
 
-	.search-row button {
+	.hero-search-row button {
 		font-size: 22px;
+	}
+
+	.results-tools {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+	}
+
+	/* 搜索框在桌面端留在 hero 里，窄屏才移到结果行 */
+	.results-tools .search-row {
+		display: none;
+	}
+
+	.search-row {
+		position: relative;
+		display: flex;
+		align-items: center;
+		width: 300px;
+	}
+
+	.search-row input {
+		width: 100%;
+		min-height: 40px;
+		border: 1px solid rgba(15, 23, 42, 0.12);
+		border-radius: 999px;
+		background: #ffffff;
+		color: #111827;
+		padding: 0 38px 0 16px;
+		font: inherit;
+		font-size: 14px;
+		outline: none;
+		transition: border-color 0.18s ease, box-shadow 0.18s ease;
+	}
+
+	.search-row input::placeholder {
+		color: #94a3b8;
+	}
+
+	.search-row input:focus {
+		border-color: rgba(37, 99, 235, 0.45);
+		box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+	}
+
+	.search-row button {
+		position: absolute;
+		right: 6px;
+		display: flex;
+		height: 26px;
+		width: 26px;
+		align-items: center;
+		justify-content: center;
+		border: 0;
+		border-radius: 999px;
+		background: #eef2f7;
+		color: #475569;
+		padding: 0;
+		font-size: 17px;
+		line-height: 1;
+	}
+
+	.search-row button:hover {
+		background: #e2e8f0;
+		color: #111827;
 	}
 
 	.quick-stats {
@@ -1649,8 +1862,9 @@
 		font-size: 26px;
 	}
 
-	.results-head > span,
+	.results-tools > span,
 	.empty {
+		flex: 0 0 auto;
 		color: #64748b;
 		font-size: 14px;
 	}
@@ -1935,18 +2149,53 @@
 	}
 
 	.site-footer {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px 14px;
-		align-items: center;
-		justify-content: center;
 		color: #64748b;
 		font-size: 12px;
 	}
 
+	.footer-main {
+		display: grid;
+		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+		gap: 32px;
+		padding-bottom: 26px;
+	}
+
+	.footer-brand h2 {
+		margin: 0;
+		color: #0f172a;
+		font-size: 15px;
+		font-weight: 850;
+	}
+
+	.footer-brand p {
+		margin: 10px 0 0;
+		max-width: 42ch;
+		color: #64748b;
+		font-size: 12px;
+		line-height: 1.9;
+	}
+
+	.footer-col h2 {
+		margin: 0 0 14px;
+		color: #94a3b8;
+		font-size: 11px;
+		font-weight: 750;
+		letter-spacing: 0.16em;
+	}
+
+	.footer-col ul,
+	.footer-products ul {
+		display: grid;
+		gap: 10px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
 	.site-footer a {
-		color: #475569;
-		font-weight: 650;
+		color: #334155;
+		font-size: 13px;
+		font-weight: 700;
 		text-decoration: none;
 	}
 
@@ -1954,6 +2203,43 @@
 		color: #111827;
 		text-decoration: underline;
 		text-underline-offset: 3px;
+	}
+
+	.footer-products {
+		border-top: 1px solid rgba(15, 23, 42, 0.08);
+		padding: 20px 0;
+	}
+
+	.footer-products h2 {
+		margin: 0 0 12px;
+		color: #94a3b8;
+		font-size: 11px;
+		font-weight: 750;
+		letter-spacing: 0.16em;
+	}
+
+	.footer-products ul {
+		grid-auto-flow: column;
+		justify-content: start;
+		gap: 22px;
+	}
+
+	.footer-bottom {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px 24px;
+		align-items: flex-start;
+		justify-content: space-between;
+		border-top: 1px solid rgba(15, 23, 42, 0.08);
+		padding-top: 16px;
+	}
+
+	.footer-disclaimer {
+		margin: 0;
+		color: #94a3b8;
+		font-size: 11px;
+		line-height: 1.8;
+		text-align: right;
 	}
 
 	.admin-secret-button {
@@ -1988,6 +2274,72 @@
 		place-items: center;
 		background: rgba(15, 23, 42, 0.46);
 		padding: 18px;
+	}
+
+	.member-login-backdrop {
+		z-index: 80;
+		background:
+			radial-gradient(circle at 18% 18%, rgba(45, 212, 191, 0.14), transparent 28%),
+			rgba(2, 6, 23, 0.72);
+		backdrop-filter: blur(8px);
+	}
+
+	.member-login-modal {
+		/* 覆盖通用 .modal 的 760px，贴合 Clerk 表单宽度 */
+		width: min(100%, 400px) !important;
+		max-width: 400px;
+		max-height: min(92vh, 760px);
+		overflow: auto;
+		border: 1px solid rgba(148, 163, 184, 0.18) !important;
+		border-radius: 20px !important;
+		background:
+			linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.18)),
+			#111827 !important;
+		box-shadow: 0 30px 90px rgba(2, 6, 23, 0.5) !important;
+		color: #e5e7eb;
+		padding: 16px 12px 10px !important;
+	}
+
+	.member-login-modal :global(.modal-close) {
+		top: 12px;
+		right: 12px;
+		z-index: 5;
+		background: rgba(148, 163, 184, 0.12);
+		color: #cbd5e1;
+	}
+
+	.member-login-modal :global(.modal-close:hover) {
+		background: rgba(45, 212, 191, 0.16);
+		color: #5eead4;
+	}
+
+	.member-login-modal :global(.clerk-auth-mount) {
+		min-height: 0;
+		width: 100%;
+	}
+
+	.member-login-modal :global(.cl-rootBox),
+	.member-login-modal :global(.ref-cl-root),
+	.member-login-modal :global(.cl-card),
+	.member-login-modal :global(.cl-cardBox),
+	.member-login-modal :global(.ref-cl-card) {
+		width: 100% !important;
+		max-width: 100% !important;
+		margin: 0 auto !important;
+	}
+
+	.member-login-error {
+		margin: 12px 0 0;
+		border-radius: 12px;
+		background: rgba(248, 113, 113, 0.12);
+		color: #fecaca;
+		padding: 14px;
+	}
+
+	:global(body.dark) .member-login-modal {
+		background:
+			linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.18)),
+			#111827;
 	}
 
 	.modal {
@@ -2143,7 +2495,113 @@
 	}
 
 	.site-editor-form {
+		gap: 18px;
+	}
+
+	.form-section {
+		min-width: 0;
+		border: 1px solid #e6ecf5;
+		border-radius: 12px;
+		background: #fbfcfe;
+		padding: 14px 16px 16px;
+		margin: 0;
+	}
+
+	.form-section legend {
+		margin-left: -4px;
+		padding: 0 4px;
+		color: #0f172a;
+		font-size: 13px;
+		font-weight: 850;
+	}
+
+	.field-grid {
+		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 14px;
+	}
+
+	.field-hint {
+		display: block;
+		margin-top: 6px;
+		color: #64748b;
+		font-size: 12px;
+		font-weight: 600;
+		line-height: 1.5;
+	}
+
+	.toggle-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		border: 1px solid #dbe3ef;
+		border-radius: 10px;
+		background: #ffffff;
+		padding: 11px 12px;
+		cursor: pointer;
+	}
+
+	.toggle-row input[type='checkbox'] {
+		width: 18px;
+		height: 18px;
+		flex: 0 0 auto;
+		margin: 1px 0 0;
+		padding: 0;
+		accent-color: #111827;
+	}
+
+	.toggle-row span {
+		display: block;
+		min-width: 0;
+		color: #0f172a;
+		font-size: 13px;
+		font-weight: 750;
+	}
+
+	.toggle-row span small {
+		display: block;
+		margin-top: 3px;
+		color: #64748b;
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	.tag-library,
+	.advanced-block {
+		border: 1px solid #dbe3ef;
+		border-radius: 10px;
+		background: #ffffff;
+		padding: 10px 12px;
+		margin-top: 10px;
+	}
+
+	.advanced-block {
+		margin-top: 0;
+	}
+
+	.tag-library summary,
+	.advanced-block summary {
+		color: #334155;
+		font-size: 13px;
+		font-weight: 750;
+		cursor: pointer;
+	}
+
+	.tag-library[open] summary,
+	.advanced-block[open] summary {
+		margin-bottom: 10px;
+	}
+
+	.form-actions {
+		position: sticky;
+		bottom: -24px;
+		z-index: 2;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 10px;
+		border-top: 1px solid #e6ecf5;
+		background: #ffffff;
+		padding: 14px 0 4px;
 	}
 
 	.modal label {
@@ -2286,23 +2744,49 @@
 	}
 
 	.checks {
-		display: flex;
-		gap: 14px;
-	}
-
-	.checks label {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-	}
-
-	.checks input {
-		width: auto;
-		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-content: start;
+		gap: 10px;
 	}
 
 	:global(body.dark) .topbar {
 		border-color: rgba(226, 232, 240, 0.08);
+	}
+
+	:global(body.dark) .nav-toggle {
+		border-color: rgba(226, 232, 240, 0.12);
+		background: rgba(30, 41, 59, 0.72);
+		color: #e2e8f0;
+	}
+
+	:global(body.dark) .search-row input {
+		border-color: rgba(226, 232, 240, 0.14);
+		background: rgba(30, 41, 59, 0.86);
+		color: #f8fafc;
+	}
+
+	:global(body.dark) .search-row input::placeholder {
+		color: #94a3b8;
+	}
+
+	:global(body.dark) .search-row button {
+		background: rgba(226, 232, 240, 0.14);
+		color: #e2e8f0;
+	}
+
+	:global(body.dark) .quick-stats span {
+		border-color: rgba(226, 232, 240, 0.12);
+		background: rgba(30, 41, 59, 0.72);
+		color: #cbd5e1;
+	}
+
+	@media (max-width: 680px) {
+		:global(body.dark) .nav-actions {
+			border-color: rgba(226, 232, 240, 0.12);
+			background: #0f172a;
+			box-shadow: 0 18px 38px rgba(0, 0, 0, 0.45);
+		}
 	}
 
 	:global(body.dark) .category-rail button.active {
@@ -2345,7 +2829,7 @@
 	:global(body.dark) .brand small,
 	:global(body.dark) .featured-link small,
 	:global(body.dark) .results-head p,
-	:global(body.dark) .results-head > span,
+	:global(body.dark) .results-tools > span,
 	:global(body.dark) .empty,
 	:global(body.dark) .site-main p {
 		color: #94a3b8;
@@ -2414,6 +2898,38 @@
 		border-color: rgba(96, 165, 250, 0.28);
 		background: rgba(37, 99, 235, 0.28);
 		color: #bfdbfe;
+	}
+
+	:global(body.dark) .form-section {
+		border-color: rgba(226, 232, 240, 0.1);
+		background: rgba(15, 23, 42, 0.55);
+	}
+
+	:global(body.dark) .form-section legend,
+	:global(body.dark) .toggle-row span {
+		color: #f1f5f9;
+	}
+
+	:global(body.dark) .toggle-row,
+	:global(body.dark) .tag-library,
+	:global(body.dark) .advanced-block {
+		border-color: rgba(226, 232, 240, 0.12);
+		background: #111827;
+	}
+
+	:global(body.dark) .field-hint,
+	:global(body.dark) .toggle-row span small {
+		color: #94a3b8;
+	}
+
+	:global(body.dark) .tag-library summary,
+	:global(body.dark) .advanced-block summary {
+		color: #e2e8f0;
+	}
+
+	:global(body.dark) .form-actions {
+		border-top-color: rgba(226, 232, 240, 0.1);
+		background: #0f172a;
 	}
 
 	:global(body.dark) .reminder-modal {
@@ -2538,6 +3054,26 @@
 		border-color: rgba(226, 232, 240, 0.1);
 	}
 
+	:global(body.dark) .footer-brand h2 {
+		color: #f1f5f9;
+	}
+
+	:global(body.dark) .site-footer a {
+		color: #cbd5e1;
+	}
+
+	:global(body.dark) .footer-brand p,
+	:global(body.dark) .footer-col h2,
+	:global(body.dark) .footer-products h2,
+	:global(body.dark) .footer-disclaimer {
+		color: #94a3b8;
+	}
+
+	:global(body.dark) .footer-products,
+	:global(body.dark) .footer-bottom {
+		border-top-color: rgba(226, 232, 240, 0.1);
+	}
+
 	:global(body.dark) .site-meta span,
 	:global(body.dark) .site-meta code {
 		background: #1e293b;
@@ -2559,7 +3095,12 @@
 	}
 
 	@media (max-width: 980px) {
-		.hero,
+		.hero {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 20px;
+			padding: 28px;
+		}
+
 		.content {
 			grid-template-columns: 1fr;
 		}
@@ -2661,109 +3202,8 @@
 			padding: 12px;
 		}
 
-		.cashback-boost {
-			position: relative;
-			display: grid;
-			width: 100%;
-			gap: 10px;
-			border-color: rgba(245, 158, 11, 0.34);
-			border-radius: 12px;
-			background:
-				linear-gradient(135deg, rgba(255, 247, 237, 0.98), rgba(255, 255, 255, 0.92) 48%, rgba(239, 246, 255, 0.88)),
-				#ffffff;
-			padding: 12px;
-			box-shadow: 0 16px 42px rgba(180, 83, 9, 0.12);
-		}
-
-		.cashback-boost::before {
-			position: absolute;
-			inset: 0 0 auto;
-			height: 4px;
-			border-radius: 12px 12px 0 0;
-			background: linear-gradient(90deg, #f59e0b, #2563eb);
-			content: '';
-		}
-
-		.cashback-boost-head {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
-			align-items: end;
-			gap: 10px;
-		}
-
-		.cashback-boost-head span {
-			grid-column: 1 / -1;
-			width: fit-content;
-			padding: 5px 8px;
-			font-size: 11px;
-		}
-
-		.cashback-boost-head strong {
-			display: block;
-			min-width: 0;
-			font-size: 15px;
-			line-height: 1.2;
-		}
-
-		.cashback-boost-head strong em {
-			display: block;
-			margin-top: 1px;
-			color: #b45309;
-			font-size: 29px;
-			line-height: 0.98;
-		}
-
-		.cashback-boost p {
-			display: -webkit-box;
-			overflow: hidden;
-			color: #475569;
-			font-size: 12px;
-			line-height: 1.45;
-			line-clamp: 2;
-			-webkit-box-orient: vertical;
-			-webkit-line-clamp: 2;
-		}
-
-		.cashback-boost-links {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 8px;
-		}
-
-		.cashback-boost-links a,
-		.cashback-boost-links a:nth-child(2) {
-			display: grid;
-			min-height: 58px;
-			align-content: center;
-			justify-items: start;
-			gap: 5px;
-			border-color: rgba(245, 158, 11, 0.34);
-			border-radius: 10px;
-			background: rgba(255, 255, 255, 0.78);
-			padding: 10px;
-			box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
-		}
-
-		.cashback-boost-links a:nth-child(2) {
-			border-color: rgba(37, 99, 235, 0.22);
-		}
-
-		.cashback-boost-links span {
-			max-width: 100%;
-			font-size: 13px;
-			line-height: 1.2;
-		}
-
-		.cashback-boost-links small,
-		.cashback-boost-links a:nth-child(2) small {
-			background: transparent;
-			padding: 0;
-			color: #d97706;
-			font-size: 11px;
-			line-height: 1;
-		}
-
-		.cashback-boost-links a:nth-child(2) small {
-			color: #2563eb;
+		.activity-strip {
+			display: none;
 		}
 
 		.topbar {
@@ -2795,45 +3235,75 @@
 			font-size: 12px;
 		}
 
-		.nav-actions {
-			width: auto;
+		.nav-wrap {
+			position: relative;
 			flex: 0 0 auto;
-			overflow-x: auto;
-			padding-bottom: 2px;
-			scrollbar-width: none;
 		}
 
-		.nav-actions::-webkit-scrollbar {
+		.nav-toggle {
+			display: inline-flex;
+			height: 38px;
+			width: 38px;
+			align-items: center;
+			justify-content: center;
+			border: 1px solid rgba(15, 23, 42, 0.1);
+			border-radius: 10px;
+			background: rgba(255, 255, 255, 0.7);
+			color: #334155;
+			padding: 0;
+			font-size: 16px;
+			line-height: 1;
+		}
+
+		.nav-actions {
+			position: absolute;
+			top: calc(100% + 8px);
+			right: 0;
+			z-index: 60;
 			display: none;
+			width: max-content;
+			min-width: 150px;
+			flex-direction: column;
+			align-items: stretch;
+			border: 1px solid rgba(15, 23, 42, 0.1);
+			border-radius: 12px;
+			background: #ffffff;
+			box-shadow: 0 18px 38px rgba(15, 23, 42, 0.16);
+			padding: 8px;
+		}
+
+		.nav-actions.open {
+			display: flex;
+		}
+
+		.nav-actions form {
+			display: flex;
+		}
+
+		.nav-actions form .nav-button {
+			width: 100%;
 		}
 
 		.nav-actions a,
-		.nav-button,
-		.back-button {
+		.nav-actions .nav-button {
 			flex: 0 0 auto;
-			min-height: 34px;
-			padding: 7px 9px;
-			border-radius: 7px;
-			font-size: 13px;
+			min-height: 36px;
+			display: flex;
+			align-items: center;
+			justify-content: flex-start;
+			border-color: transparent;
+			background: transparent;
+			padding: 8px 10px;
+			border-radius: 8px;
+			font-size: 14px;
+			text-align: left;
 			white-space: nowrap;
 		}
 
-		.nav-button {
-			flex: 0 0 auto;
-			min-height: 34px;
-			padding: 7px 9px;
-			white-space: nowrap;
-		}
-
-		.back-button {
-			flex: 0 0 auto;
-			min-height: 40px;
-			padding: 8px 12px;
-			white-space: nowrap;
-		}
-
-		.user-entry {
-			max-width: 86px;
+		.nav-actions .nav-button.active {
+			border-color: #111827;
+			background: #111827;
+			color: #ffffff;
 		}
 
 		.desktop-label {
@@ -2845,42 +3315,44 @@
 		}
 
 		.hero {
-			margin-top: 12px;
-			gap: 12px;
-			padding: 14px;
-		}
-
-		.eyebrow,
-		.lead {
 			display: none;
 		}
 
-		.hero h1 {
-			max-width: 250px;
-			font-size: 27px;
-			line-height: 1.08;
+		.footer-main {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 22px 16px;
+			padding-bottom: 20px;
 		}
 
-		.search-panel {
-			padding: 10px;
+		.footer-brand {
+			grid-column: 1 / -1;
 		}
 
-		.search-panel label {
-			display: none;
+		.footer-products ul {
+			grid-auto-flow: row;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 12px 16px;
 		}
 
-		.search-row {
-			grid-template-columns: minmax(0, 1fr) 40px;
-			gap: 7px;
+		.footer-disclaimer {
+			max-width: none;
+			text-align: left;
 		}
 
-		.search-row input,
-		.search-row button {
-			min-height: 40px;
+		.results-tools {
+			width: 100%;
+			gap: 10px;
+		}
+
+		.results-tools .search-row {
+			display: flex;
+			flex: 1 1 auto;
+			width: auto;
 		}
 
 		.search-row input {
-			padding: 0 12px;
+			min-height: 38px;
+			padding: 0 34px 0 14px;
 			font-size: 13px;
 		}
 
@@ -2898,15 +3370,15 @@
 			margin-bottom: 10px;
 		}
 
-		.results-head > div {
+		.results-head > div:first-child {
 			display: none;
 		}
 
 		.mobile-featured-marquee {
 			display: block;
 			overflow: hidden;
-			margin: 2px 0 0;
-			mask-image: linear-gradient(to right, #000 86%, transparent);
+			margin: 12px 0 0;
+			mask-image: linear-gradient(to right, transparent, #000 4%, #000 88%, transparent);
 		}
 
 		.shell > .featured-marquee {
@@ -2999,6 +3471,19 @@
 
 		.site-card.editing,
 		.site-editor-form {
+			grid-template-columns: 1fr;
+		}
+
+		.field-grid,
+		.checks {
+			grid-template-columns: 1fr;
+		}
+
+		.form-section {
+			padding: 12px 12px 14px;
+		}
+
+		.form-actions {
 			grid-template-columns: 1fr;
 		}
 

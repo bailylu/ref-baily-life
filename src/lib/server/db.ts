@@ -23,6 +23,7 @@ type SiteRow = {
 	featured: number;
 	reminder_qr: string | null;
 	tutorial_url: string | null;
+	alt_url: string | null;
 };
 
 export function dbFromPlatform(platform: App.Platform | undefined) {
@@ -50,7 +51,8 @@ function rowToSite(row: SiteRow): Site {
 		tags,
 		featured: row.featured,
 		showReminderQr: row.reminder_qr === '1',
-		tutorialUrl: row.tutorial_url ?? ''
+		tutorialUrl: row.tutorial_url ?? '',
+		altUrl: row.alt_url ?? ''
 	};
 }
 
@@ -69,7 +71,7 @@ export async function listPublicSites(db: D1Database | undefined, options: { inc
 		const [sitesResult, categoriesResult] = await Promise.all([
 			db
 			.prepare(
-				`SELECT id, name, url, logo, catelog, description, sort_order, hidden, category, tags, featured, reminder_qr, tutorial_url
+				`SELECT id, name, url, logo, catelog, description, sort_order, hidden, category, tags, featured, reminder_qr, tutorial_url, alt_url
 				 FROM sites
 				 ${hiddenFilter}
 				 ORDER BY featured DESC, sort_order ASC, id ASC`
@@ -116,11 +118,34 @@ export async function listCategories(db: D1Database | undefined) {
 	return listCategoriesResult(db);
 }
 
+/**
+ * 按 id 取站点，忽略 hidden。
+ * 首页返利活动卡片用它，这样两条返利入口可以从分类列表里隐藏，卡片照常展示。
+ */
+export async function listSitesByIds(db: D1Database | undefined, ids: number[]) {
+	if (!db || !ids.length) return [];
+	const placeholders = ids.map(() => '?').join(',');
+	try {
+		const result = await db
+			.prepare(
+				`SELECT id, name, url, logo, catelog, description, sort_order, hidden, category, tags, featured, reminder_qr, tutorial_url, alt_url
+				 FROM sites
+				 WHERE id IN (${placeholders})`
+			)
+			.bind(...ids)
+			.all<SiteRow>();
+		const bySiteId = new Map(result.results.map((row) => [row.id, rowToSite(row)]));
+		return ids.map((id) => bySiteId.get(id)).filter((site): site is Site => Boolean(site));
+	} catch {
+		return [];
+	}
+}
+
 export async function listAdminSites(db: D1Database | undefined) {
 	if (!db) return [];
 	const result = await db
 		.prepare(
-			`SELECT id, name, url, logo, catelog, description, sort_order, hidden, category, tags, featured, reminder_qr, tutorial_url
+			`SELECT id, name, url, logo, catelog, description, sort_order, hidden, category, tags, featured, reminder_qr, tutorial_url, alt_url
 			 FROM sites
 			 ORDER BY hidden ASC, category ASC, sort_order ASC, id ASC`
 		)

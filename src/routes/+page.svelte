@@ -31,6 +31,7 @@
 	let showSiteEditor = $state(false);
 	let showCategoryEditor = $state(false);
 	let reminderSite = $state<Site | null>(null);
+	let reminderTarget = $state('');
 	let fetchingMetadata = $state(false);
 	let tagDraft = $state('');
 	let editor = $state({
@@ -40,6 +41,7 @@
 		logo: '',
 		desc: '',
 		tutorialUrl: '',
+		altUrl: '',
 		showReminderQr: false,
 		category: '数字服务与好物',
 		tags: '',
@@ -127,10 +129,13 @@
 			.slice(0, 10)
 	);
 
+	// 服务端单独取，不受列表 hidden 影响；D1 不可用时回退到列表里找
 	const cashbackBoostSites = $derived(
-		[2, 1]
-			.map((id) => sites.find((site) => site.id === id))
-			.filter((site): site is Site => Boolean(site))
+		(data.cashbackSites as Site[] | undefined)?.length
+			? (data.cashbackSites as Site[])
+			: [2, 1]
+					.map((id) => sites.find((site) => site.id === id))
+					.filter((site): site is Site => Boolean(site))
 	);
 
 	const selectedTags = $derived(parseTags(editor.tags));
@@ -245,16 +250,22 @@
 		return hasUrl(site.url) && !isReminderOnlySite(site);
 	}
 
-	function openWithReminder(event: MouseEvent, site: Site) {
+	// targetUrl 用于「链接 2」：提醒弹窗里的「继续访问」要跳回用户点的那一个
+	function openWithReminder(event: MouseEvent, site: Site, targetUrl?: string) {
+		const url = targetUrl || site.url;
 		if (isReminderOnlySite(site)) {
 			event.preventDefault();
 			reminderSite = site;
+			reminderTarget = url;
 			return;
 		}
-		if (isInternalUrl(site.url)) return;
-		if (!reminderText(site) && hasUrl(site.url)) return;
+		if (isInternalUrl(url)) return;
+		if (!reminderText(site) && hasUrl(url)) return;
 		event.preventDefault();
-		if (reminderText(site)) reminderSite = site;
+		if (reminderText(site)) {
+			reminderSite = site;
+			reminderTarget = url;
+		}
 	}
 
 	function openCreateSite(category = activeCategory === '全部' ? '数字服务与好物' : activeCategory) {
@@ -265,6 +276,7 @@
 			logo: '',
 			desc: '',
 			tutorialUrl: '',
+			altUrl: '',
 			showReminderQr: false,
 			category,
 			tags: '',
@@ -284,6 +296,7 @@
 			logo: site.logo,
 			desc: site.desc,
 			tutorialUrl: site.tutorialUrl,
+			altUrl: site.altUrl ?? '',
 			showReminderQr: site.showReminderQr,
 			category: site.category,
 			tags: site.tags.join(', '),
@@ -668,6 +681,26 @@
 										<code>{displayUrlLabel(site.url)}</code>
 									{/if}
 								</div>
+								{#if site.altUrl && !adminEditMode}
+									<div class="alt-links" aria-label="{site.name} 的可选链接">
+										<a
+											href={normalizeUrl(site.url)}
+											target={isInternalUrl(site.url) ? undefined : '_blank'}
+											rel={isInternalUrl(site.url) ? undefined : 'noreferrer'}
+											onclick={(event) => openWithReminder(event, site)}
+										>
+											链接 1
+										</a>
+										<a
+											href={normalizeUrl(site.altUrl)}
+											target={isInternalUrl(site.altUrl) ? undefined : '_blank'}
+											rel={isInternalUrl(site.altUrl) ? undefined : 'noreferrer'}
+											onclick={(event) => openWithReminder(event, site, site.altUrl)}
+										>
+											链接 2
+										</a>
+									</div>
+								{/if}
 							</div>
 							{#if !adminEditMode && hasNavigableUrl(site)}
 								<button
@@ -854,7 +887,7 @@
 							</a>
 						{/if}
 						{#if hasNavigableUrl(reminderSite)}
-							<a class="primary-button" href={normalizeUrl(reminderSite.url)} target="_blank" rel="noreferrer" onclick={() => (reminderSite = null)}>
+							<a class="primary-button" href={normalizeUrl(reminderTarget || reminderSite.url)} target="_blank" rel="noreferrer" onclick={() => (reminderSite = null)}>
 								继续访问 🚀
 							</a>
 						{/if}
@@ -885,6 +918,11 @@
 									</button>
 								</div>
 								<small class="field-hint">填好链接点「自动获取」，可自动补全名称和图标。</small>
+							</label>
+							<label class="wide">
+								备用链接（选填）
+								<input name="alt_url" bind:value={editor.altUrl} placeholder="https://... 邀请名额满了用的第二个链接" />
+								<small class="field-hint">填了以后卡片会显示「链接 1 / 链接 2」两个入口。</small>
 							</label>
 							<label>
 								名称
@@ -1083,6 +1121,37 @@
 	.nav-toggle {
 		order: 3;
 		display: none;
+	}
+
+	.alt-links {
+		position: relative;
+		z-index: 2;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 10px;
+	}
+
+	.alt-links a {
+		border: 1px solid rgba(37, 99, 235, 0.22);
+		border-radius: 999px;
+		background: rgba(37, 99, 235, 0.06);
+		color: #1d4ed8;
+		padding: 5px 12px;
+		font-size: 12px;
+		font-weight: 750;
+		text-decoration: none;
+	}
+
+	.alt-links a:hover {
+		border-color: rgba(37, 99, 235, 0.45);
+		background: rgba(37, 99, 235, 0.12);
+	}
+
+	:global(body.dark) .alt-links a {
+		border-color: rgba(96, 165, 250, 0.28);
+		background: rgba(37, 99, 235, 0.18);
+		color: #bfdbfe;
 	}
 
 	.visually-hidden {

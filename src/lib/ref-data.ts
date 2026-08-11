@@ -24,6 +24,8 @@ export type Site = {
 	featured: number;
 	showReminderQr: boolean;
 	tutorialUrl: string;
+	/** 备用邀请链接，填了卡片就显示「链接 1 / 链接 2」 */
+	altUrl: string;
 };
 
 type RawSite = {
@@ -37,6 +39,7 @@ type RawSite = {
 	hide: number;
 	reminder_qr?: string;
 	tutorial_url?: string;
+	alt_url?: string;
 };
 
 export const categories: Category[] = (categoriesData as Category[]).map((category) => ({
@@ -152,7 +155,8 @@ export function enrichSite(site: RawSite & Partial<Pick<Site, 'category' | 'tags
 		tags: site.tags ?? buildTags(site),
 		featured: site.featured ?? (featuredIds.has(site.id) ? 1 : 0),
 		showReminderQr: site.reminder_qr === '1',
-		tutorialUrl: site.tutorial_url ?? ''
+		tutorialUrl: site.tutorial_url ?? '',
+		altUrl: site.alt_url ?? ''
 	} satisfies Site;
 }
 

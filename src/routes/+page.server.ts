@@ -1,7 +1,7 @@
 import { buildTags, categoryNames, type CategoryName } from '$lib/ref-data';
 import { syncRefUserToCrm } from '$lib/server/crm';
 import { clearAdminCookie, isAdmin, setAdminCookie } from '$lib/server/auth';
-import { dbFromPlatform, listPublicSites } from '$lib/server/db';
+import { dbFromPlatform, listPublicSites, listSitesByIds } from '$lib/server/db';
 import { currentRefUser, publicUser } from '$lib/server/user-auth';
 import { fail, redirect, type Actions } from '@sveltejs/kit';
 
@@ -11,6 +11,8 @@ export async function load({ cookies, platform, request }) {
 	const user = await currentRefUser(cookies, db, platform?.env, request);
 	return {
 		...(await listPublicSites(db, { includeHidden: loggedIn })),
+		// 返利活动卡片固定展示这两条，即使它们在列表里被隐藏
+		cashbackSites: await listSitesByIds(db, [2, 1]),
 		loggedIn,
 		user: publicUser(user),
 		clerkPublishableKey:
@@ -178,8 +180,8 @@ export const actions: Actions = {
 		await db
 			.prepare(
 				`INSERT INTO sites
-				 (name, url, logo, catelog, description, sort_order, hidden, category, tags, featured, reminder_qr, tutorial_url)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				 (name, url, logo, catelog, description, sort_order, hidden, category, tags, featured, reminder_qr, tutorial_url, alt_url)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
 			.bind(
 				name,
@@ -193,7 +195,8 @@ export const actions: Actions = {
 				JSON.stringify(tags.length ? tags : fallbackTags),
 				boolValue(form, 'featured') ? 1 : 0,
 				boolValue(form, 'reminder_qr') ? '1' : '',
-				text(form, 'tutorial_url')
+				text(form, 'tutorial_url'),
+				text(form, 'alt_url')
 			)
 			.run();
 		return { success: '推荐已新增。' };
@@ -209,7 +212,7 @@ export const actions: Actions = {
 			.prepare(
 				`UPDATE sites
 				 SET name = ?, url = ?, logo = ?, catelog = ?, description = ?, sort_order = ?,
-				     hidden = ?, category = ?, tags = ?, featured = ?, reminder_qr = ?, tutorial_url = ?, updated_at = CURRENT_TIMESTAMP
+				     hidden = ?, category = ?, tags = ?, featured = ?, reminder_qr = ?, tutorial_url = ?, alt_url = ?, updated_at = CURRENT_TIMESTAMP
 				 WHERE id = ?`
 			)
 			.bind(
@@ -225,6 +228,7 @@ export const actions: Actions = {
 				boolValue(form, 'featured') ? 1 : 0,
 				boolValue(form, 'reminder_qr') ? '1' : '',
 				text(form, 'tutorial_url'),
+				text(form, 'alt_url'),
 				id
 			)
 			.run();

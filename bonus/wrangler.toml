@@ -1,0 +1,9 @@
+name = "ref-bank-bonus"
+main = "index.js"
+compatibility_date = "2026-04-25"
+account_id = "f8b7a428838ed057928d6939eebb234f"
+workers_dev = false
+routes = [
+  { pattern = "ref.baily.life/bonus", zone_name = "baily.life" },
+  { pattern = "ref.baily.life/bonus/", zone_name = "baily.life" }
+]

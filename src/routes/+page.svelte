@@ -681,6 +681,11 @@
 										<code>{displayUrlLabel(site.url)}</code>
 									{/if}
 								</div>
+								{#if !adminEditMode && site.tutorialUrl?.startsWith('https://thebonusstack.com/bonuses/')}
+									<div class="alt-links" aria-label="{site.name} 的开户奖励">
+										<a href={site.tutorialUrl} target="_blank" rel="noreferrer">查看开户奖励 ↗</a>
+									</div>
+								{/if}
 								{#if site.altUrl && !adminEditMode}
 									<div class="alt-links" aria-label="{site.name} 的可选链接">
 										<a
@@ -883,7 +888,7 @@
 								rel={isInternalUrl(reminderSite.tutorialUrl) ? undefined : 'noreferrer'}
 								onclick={() => (reminderSite = null)}
 							>
-								查看教程
+								{reminderSite.tutorialUrl?.startsWith('https://thebonusstack.com/bonuses/') ? '查看开户奖励 ↗' : '查看教程'}
 							</a>
 						{/if}
 						{#if hasNavigableUrl(reminderSite)}

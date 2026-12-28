@@ -1,64 +1,43 @@
-import { categoryNames, type CategoryName } from '$lib/ref-data';
-import { clearAdminCookie, isAdmin, setAdminCookie } from '$lib/server/auth';
-import { dbFromPlatform, listAdminSites } from '$lib/server/db';
-import { fail, redirect } from '@sveltejs/kit';
+import { createAiKey, listAiKeys, revokeAiKey } from '$lib/server/ai-keys';
+import { clearAdminCookie, isAdmin, loginAdmin } from '$lib/server/auth';
+import { dbFromPlatform, listAdminSites, listCategories } from '$lib/server/db';
+import { createSite, deleteSite, intValue, siteFromForm, text, updateSite } from '$lib/server/sites';
+import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
-function text(form: FormData, key: string) {
-	return String(form.get(key) ?? '').trim();
-}
-
-function intValue(form: FormData, key: string, fallback = 0) {
-	const parsed = Number.parseInt(text(form, key), 10);
-	return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function boolValue(form: FormData, key: string) {
-	return form.get(key) === 'on' || form.get(key) === '1';
-}
-
-function tagsValue(form: FormData) {
-	return text(form, 'tags')
-		.split(/[,，\n]/)
-		.map((tag) => tag.trim())
-		.filter(Boolean)
-		.slice(0, 8);
-}
-
-function categoryValue(form: FormData) {
-	const category = text(form, 'category') as CategoryName;
-	return categoryNames.includes(category) ? category : '数字服务与好物';
-}
-
-function requireDb(platform: App.Platform | undefined) {
-	const db = dbFromPlatform(platform);
-	if (!db) {
-		throw fail(500, { error: 'D1 数据库还没有绑定，暂时不能管理。' });
-	}
-	return db;
-}
-
 export const load: PageServerLoad = async ({ cookies, platform }) => {
+	const db = dbFromPlatform(platform);
 	const loggedIn = await isAdmin(cookies, platform?.env);
 	return {
 		loggedIn,
-		configured: Boolean(platform?.env?.ADMIN_PASSWORD),
-		hasDb: Boolean(dbFromPlatform(platform)),
-		categories: categoryNames,
-		sites: loggedIn ? await listAdminSites(dbFromPlatform(platform)) : []
+		configured: Boolean(platform?.env?.ADMIN_PASSWORD && platform.env.SESSION_SECRET),
+		hasDb: Boolean(db),
+		categories: (await listCategories(db)).map((category) => category.name),
+		sites: loggedIn ? await listAdminSites(db) : [],
+		aiKeys: loggedIn && db ? await listAiKeys(db) : []
 	};
 };
 
+async function adminDb(cookies: Cookies, platform: App.Platform | undefined) {
+	if (!(await isAdmin(cookies, platform?.env))) {
+		return { db: null, denied: fail(401, { error: '请先登录。' }) };
+	}
+	const db = dbFromPlatform(platform);
+	if (!db) return { db: null, denied: fail(500, { error: 'D1 数据库还没有绑定，暂时不能管理。' }) };
+	return { db, denied: null };
+}
+
 export const actions: Actions = {
-	login: async ({ request, cookies, platform, url }) => {
-		const form = await request.formData();
-		const password = text(form, 'password');
-		const expected = platform?.env?.ADMIN_PASSWORD;
-
-		if (!expected) return fail(400, { error: '还没有配置 ADMIN_PASSWORD。' });
-		if (password !== expected) return fail(401, { error: '管理密码不正确。' });
-
-		await setAdminCookie(cookies, platform?.env, url.protocol === 'https:');
+	login: async ({ request, cookies, platform, url, getClientAddress }) => {
+		const failed = await loginAdmin({
+			password: text(await request.formData(), 'password'),
+			ip: getClientAddress(),
+			cookies,
+			env: platform?.env,
+			db: dbFromPlatform(platform),
+			secure: url.protocol === 'https:'
+		});
+		if (failed) return fail(failed.status, { error: failed.error });
 		redirect(303, '/admin');
 	},
 
@@ -68,77 +47,46 @@ export const actions: Actions = {
 	},
 
 	create: async ({ request, cookies, platform }) => {
-		if (!(await isAdmin(cookies, platform?.env))) return fail(401, { error: '请先登录。' });
-		const db = requireDb(platform);
-		const form = await request.formData();
-
-		await db
-			.prepare(
-				`INSERT INTO sites
-				 (name, url, logo, catelog, description, sort_order, hidden, category, tags, featured, reminder_qr, tutorial_url)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-			)
-			.bind(
-				text(form, 'name'),
-				text(form, 'url'),
-				text(form, 'logo'),
-				categoryValue(form),
-				text(form, 'desc'),
-				intValue(form, 'sort', 100),
-				boolValue(form, 'hidden') ? 1 : 0,
-				categoryValue(form),
-				JSON.stringify(tagsValue(form)),
-				boolValue(form, 'featured') ? 1 : 0,
-				boolValue(form, 'reminder_qr') ? '1' : '',
-				text(form, 'tutorial_url')
-			)
-			.run();
-
+		const { db, denied } = await adminDb(cookies, platform);
+		if (!db) return denied;
+		const fields = siteFromForm(await request.formData());
+		if (!fields.name) return fail(400, { error: '名称不能为空。' });
+		await createSite(db, 'web', fields);
 		return { success: '已新增推荐。' };
 	},
 
 	update: async ({ request, cookies, platform }) => {
-		if (!(await isAdmin(cookies, platform?.env))) return fail(401, { error: '请先登录。' });
-		const db = requireDb(platform);
+		const { db, denied } = await adminDb(cookies, platform);
+		if (!db) return denied;
 		const form = await request.formData();
-		const id = intValue(form, 'id');
-		if (!id) return fail(400, { error: '缺少推荐 ID。' });
-
-		await db
-			.prepare(
-				`UPDATE sites
-				 SET name = ?, url = ?, logo = ?, catelog = ?, description = ?, sort_order = ?,
-				     hidden = ?, category = ?, tags = ?, featured = ?, reminder_qr = ?, tutorial_url = ?, updated_at = CURRENT_TIMESTAMP
-				 WHERE id = ?`
-			)
-			.bind(
-				text(form, 'name'),
-				text(form, 'url'),
-				text(form, 'logo'),
-				categoryValue(form),
-				text(form, 'desc'),
-				intValue(form, 'sort', 100),
-				boolValue(form, 'hidden') ? 1 : 0,
-				categoryValue(form),
-				JSON.stringify(tagsValue(form)),
-				boolValue(form, 'featured') ? 1 : 0,
-				boolValue(form, 'reminder_qr') ? '1' : '',
-				text(form, 'tutorial_url'),
-				id
-			)
-			.run();
-
+		const fields = siteFromForm(form);
+		if (!fields.name) return fail(400, { error: '名称不能为空。' });
+		if (!(await updateSite(db, 'web', intValue(form, 'id'), fields))) {
+			return fail(404, { error: '没有找到这条推荐。' });
+		}
 		return { success: '已保存修改。' };
 	},
 
 	remove: async ({ request, cookies, platform }) => {
-		if (!(await isAdmin(cookies, platform?.env))) return fail(401, { error: '请先登录。' });
-		const db = requireDb(platform);
-		const form = await request.formData();
-		const id = intValue(form, 'id');
-		if (!id) return fail(400, { error: '缺少推荐 ID。' });
-
-		await db.prepare('DELETE FROM sites WHERE id = ?').bind(id).run();
+		const { db, denied } = await adminDb(cookies, platform);
+		if (!db) return denied;
+		if (!(await deleteSite(db, 'web', intValue(await request.formData(), 'id')))) {
+			return fail(404, { error: '没有找到这条推荐。' });
+		}
 		return { success: '已删除推荐。' };
+	},
+
+	createKey: async ({ request, cookies, platform, url }) => {
+		const { db, denied } = await adminDb(cookies, platform);
+		if (!db) return denied;
+		const key = await createAiKey(db, text(await request.formData(), 'label'));
+		return { success: '钥匙已生成，请马上复制下面的网址。', mcpUrl: `${url.origin}/mcp/${key}` };
+	},
+
+	revokeKey: async ({ request, cookies, platform }) => {
+		const { db, denied } = await adminDb(cookies, platform);
+		if (!db) return denied;
+		await revokeAiKey(db, intValue(await request.formData(), 'id'));
+		return { success: '钥匙已停用。' };
 	}
 };

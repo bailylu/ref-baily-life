@@ -11,3 +11,14 @@ database_id = "d3f9e267-0012-4b2e-80fa-6b1459881ac6"
 [vars]
 APP_URL = "https://ref.baily.life"
 CRM_API_BASE = "https://crm.baily.life"
+
+# 下一站的 Worker：邮箱验证码、微信扫码登录都转给它处理
+[[services]]
+binding = "NXT"
+service = "xiayizhan-mcp-lab"
+
+# 下一站的账号库，只读：用来认出登录的是哪个账号（做法同 AI卡包、记一笔）
+[[d1_databases]]
+binding = "NXT_DB"
+database_name = "nxt-mcp-lab"
+database_id = "815737ea-cecc-481b-b4ce-740f6841d37a"

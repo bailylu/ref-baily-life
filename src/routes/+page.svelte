@@ -1,5 +1,7 @@
 <script lang="ts">
-	import ClerkAuth from '$lib/ClerkAuth.svelte';
+	import { invalidateAll } from '$app/navigation';
+	import MemberAuth from '$lib/MemberAuth.svelte';
+	import { onMount } from 'svelte';
 	import type { Category, Site } from '$lib/ref-data';
 	import type { ActionData, PageData } from './$types';
 
@@ -10,6 +12,7 @@
 
 	let query = $state('');
 	let activeCategory = $state('全部');
+	let inlineLogos = $state<Record<number, string>>({});
 	let brokenLogoIds = $state(new Set<number>());
 	let copiedSiteId = $state<number | null>(null);
 	let showMemberLogin = $state(false);
@@ -17,7 +20,8 @@
 	function copyLink(event: MouseEvent, site: Site) {
 		event.preventDefault();
 		event.stopPropagation();
-		const url = normalizeUrl(site.url);
+		// 小程序口令、邀请码这类不是网址的，原样复制
+		const url = isOpenable(site.url) ? new URL(normalizeUrl(site.url), window.location.origin).href : site.url;
 		navigator.clipboard.writeText(url).then(() => {
 			copiedSiteId = site.id;
 			setTimeout(() => { copiedSiteId = null; }, 1800);
@@ -146,14 +150,33 @@
 	);
 
 	function normalizeUrl(url: string) {
-		if (!url) return '#';
-		if (url.startsWith('/') || url.startsWith('#')) return url;
-		if (/^https?:\/\//i.test(url)) return url;
-		return `https://${url}`;
+		if (!isOpenable(url)) return '#';
+		return withScheme(url);
+	}
+
+	function withScheme(url: string) {
+		const value = url.trim();
+		return value.startsWith('/') || /^https?:\/\//i.test(value) ? value : `https://${value}`;
+	}
+
+	/** 能在浏览器里打开的才算链接；「邀请码656367」「#小程序://…」不算 */
+	function isOpenable(url: string) {
+		const value = url.trim();
+		if (!value || value.startsWith('#')) return false;
+		if (value.startsWith('/')) return !value.startsWith('//');
+		try {
+			return new URL(withScheme(value)).hostname.includes('.');
+		} catch {
+			return false;
+		}
+	}
+
+	function opensNewTab(url: string) {
+		return isOpenable(url) && !isInternalUrl(url);
 	}
 
 	function hasUrl(url: string) {
-		return Boolean(url.trim());
+		return isOpenable(url);
 	}
 
 	function isInternalUrl(url: string) {
@@ -161,11 +184,13 @@
 	}
 
 	function displayUrlLabel(url: string) {
-		if (!hasUrl(url) || isInternalUrl(url)) return '';
+		if (isInternalUrl(url)) return '';
+		if (!isOpenable(url)) return url.trim();
 		return normalizeUrl(url).replace(/^https?:\/\//, '');
 	}
 
-	function logoSrc(logo: string) {
+	function logoSrc(site: Site) {
+		const logo = site.logo || inlineLogos[site.id];
 		if (!logo) return '';
 		if (logo.startsWith('data:')) return logo;
 		if (/^https?:\/\//i.test(logo)) return logo;
@@ -313,11 +338,13 @@
 		fetchingMetadata = true;
 		try {
 			const response = await fetch(`/api/metadata?url=${encodeURIComponent(editor.url.trim())}`);
+			if (!response.ok) return;
 			const metadata = await response.json();
 			if (metadata.title && !editor.name) editor.name = metadata.title;
 			if (metadata.description && !editor.desc) editor.desc = metadata.description;
 			if (metadata.icon && !editor.logo) editor.logo = metadata.icon;
-			if (metadata.url) editor.url = metadata.url;
+			// 不用跳转后的网址覆盖，否则邀请码会丢
+			if (isOpenable(editor.url)) editor.url = withScheme(editor.url);
 		} finally {
 			fetchingMetadata = false;
 		}
@@ -336,6 +363,21 @@
 
 	function clearSearchOnEscape(event: KeyboardEvent) {
 		if (event.key === 'Escape') query = '';
+	}
+
+	onMount(async () => {
+		if (!data.logoVersion) return;
+		try {
+			const response = await fetch(`/api/logos?v=${data.logoVersion}`);
+			if (response.ok) inlineLogos = await response.json();
+		} catch {
+			// 加载不到就显示名称首字
+		}
+	});
+
+	async function memberChanged() {
+		await invalidateAll();
+		showMemberLogin = false;
 	}
 
 	$effect(() => {
@@ -359,7 +401,7 @@
 		const media = window.matchMedia('(prefers-color-scheme: dark)');
 		const syncSystemTheme = () => document.body.classList.toggle('dark', media.matches);
 		syncSystemTheme();
-		// 兼容 /sign-in 跳转：?login=1 时直接打开弹窗
+		// /sign-in 会跳到这里：?login=1 时直接打开弹窗
 		const params = new URLSearchParams(window.location.search);
 		if (params.get('login') === '1' && !data.user) {
 			showMemberLogin = true;
@@ -418,14 +460,14 @@
 			<a href="https://www.baily.life" target="_blank" rel="noreferrer">主页</a>
 			<a href={creatorServiceUrl} target="_blank" rel="noreferrer">知识星球</a>
 			{#if data.user}
-				<a
+				<button
+					type="button"
 					class="nav-button user-entry account-link"
-					href="/"
-					title={data.user.display_name || data.user.email}
+					title={data.user.email || data.user.display_name}
+					onclick={() => (showMemberLogin = true)}
 				>
-					<span>{data.user.vip_status === 'active' ? 'VIP' : '账号'}</span>
-					已登录
-				</a>
+					{data.user.vip_status === 'active' ? 'VIP 账号' : '我的账号'}
+				</button>
 			{:else}
 				<button
 					type="button"
@@ -441,6 +483,7 @@
 				<button type="button" class="nav-button" class:active={adminEditMode} onclick={() => setAdminEditMode(!adminEditMode)}>
 					{adminEditMode ? '完成' : '编辑'}
 				</button>
+				<a href="/admin#ai">连接 AI</a>
 				<form method="POST" action="?/logout">
 					<button class="nav-button" onclick={() => setAdminEditMode(false)}>退出</button>
 				</form>
@@ -486,13 +529,13 @@
 	<div class="mobile-featured-marquee" aria-label="热门推荐">
 			<div class="marquee-track">
 				{#each marqueeSites as site}
-					<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} onclick={(event) => openWithReminder(event, site)}>
+					<a class="featured-link" href={normalizeUrl(site.url)} target={opensNewTab(site.url) ? '_blank' : undefined} rel={opensNewTab(site.url) ? 'noreferrer' : undefined} onclick={(event) => openWithReminder(event, site)}>
 						<span>{site.name}</span>
 						<small>{site.category}</small>
 					</a>
 				{/each}
 				{#each marqueeSites as site}
-					<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} aria-hidden="true" tabindex="-1" onclick={(event) => openWithReminder(event, site)}>
+					<a class="featured-link" href={normalizeUrl(site.url)} target={opensNewTab(site.url) ? '_blank' : undefined} rel={opensNewTab(site.url) ? 'noreferrer' : undefined} aria-hidden="true" tabindex="-1" onclick={(event) => openWithReminder(event, site)}>
 						<span>{site.name}</span>
 						<small>{site.category}</small>
 					</a>
@@ -503,13 +546,13 @@
 	<section class="featured-marquee" aria-label="热门推荐">
 		<div class="marquee-track">
 			{#each marqueeSites as site}
-				<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} onclick={(event) => openWithReminder(event, site)}>
+				<a class="featured-link" href={normalizeUrl(site.url)} target={opensNewTab(site.url) ? '_blank' : undefined} rel={opensNewTab(site.url) ? 'noreferrer' : undefined} onclick={(event) => openWithReminder(event, site)}>
 					<span>{site.name}</span>
 					<small>{site.category}</small>
 				</a>
 			{/each}
 			{#each marqueeSites as site}
-				<a class="featured-link" href={normalizeUrl(site.url)} target={isInternalUrl(site.url) ? undefined : '_blank'} rel={isInternalUrl(site.url) ? undefined : 'noreferrer'} aria-hidden="true" tabindex="-1" onclick={(event) => openWithReminder(event, site)}>
+				<a class="featured-link" href={normalizeUrl(site.url)} target={opensNewTab(site.url) ? '_blank' : undefined} rel={opensNewTab(site.url) ? 'noreferrer' : undefined} aria-hidden="true" tabindex="-1" onclick={(event) => openWithReminder(event, site)}>
 					<span>{site.name}</span>
 					<small>{site.category}</small>
 				</a>
@@ -531,8 +574,8 @@
 							{#each cashbackBoostSites as site}
 							<a
 								href={normalizeUrl(site.url)}
-								target={isInternalUrl(site.url) ? undefined : '_blank'}
-								rel={isInternalUrl(site.url) ? undefined : 'noreferrer'}
+								target={opensNewTab(site.url) ? '_blank' : undefined}
+								rel={opensNewTab(site.url) ? 'noreferrer' : undefined}
 								onclick={(event) => openWithReminder(event, site)}
 								>
 									<span>{site.id === 1 ? '去 TCB 领取' : `去 ${site.name.replace('乐天返利网', '').replace('返利网站', '')} 注册`}</span>
@@ -655,8 +698,8 @@
 								<a class="card-link" href={cardHref(site)} target={hasNavigableUrl(site) && !isInternalUrl(site.url) ? '_blank' : undefined} rel={hasNavigableUrl(site) && !isInternalUrl(site.url) ? 'noreferrer' : undefined} aria-label={site.name} onclick={(event) => openWithReminder(event, site)}></a>
 							{/if}
 							<div class="site-logo">
-								{#if logoSrc(site.logo) && !brokenLogoIds.has(site.id)}
-									<img src={logoSrc(site.logo)} alt="" loading="lazy" onerror={() => markLogoBroken(site.id)} />
+								{#if logoSrc(site) && !brokenLogoIds.has(site.id)}
+									<img src={logoSrc(site)} alt="" loading="lazy" onerror={() => markLogoBroken(site.id)} />
 								{:else}
 									<span>{initial(site.name)}</span>
 								{/if}
@@ -690,16 +733,16 @@
 									<div class="alt-links" aria-label="{site.name} 的可选链接">
 										<a
 											href={normalizeUrl(site.url)}
-											target={isInternalUrl(site.url) ? undefined : '_blank'}
-											rel={isInternalUrl(site.url) ? undefined : 'noreferrer'}
+											target={opensNewTab(site.url) ? '_blank' : undefined}
+											rel={opensNewTab(site.url) ? 'noreferrer' : undefined}
 											onclick={(event) => openWithReminder(event, site)}
 										>
 											链接 1
 										</a>
 										<a
 											href={normalizeUrl(site.altUrl)}
-											target={isInternalUrl(site.altUrl) ? undefined : '_blank'}
-											rel={isInternalUrl(site.altUrl) ? undefined : 'noreferrer'}
+											target={opensNewTab(site.altUrl) ? '_blank' : undefined}
+											rel={opensNewTab(site.altUrl) ? 'noreferrer' : undefined}
 											onclick={(event) => openWithReminder(event, site, site.altUrl)}
 										>
 											链接 2
@@ -707,7 +750,7 @@
 									</div>
 								{/if}
 							</div>
-							{#if !adminEditMode && hasNavigableUrl(site)}
+							{#if !adminEditMode && site.url.trim() && !isReminderOnlySite(site)}
 								<button
 									class="share-btn"
 									class:copied={copiedSiteId === site.id}
@@ -812,13 +855,7 @@
 		>
 			<section class="modal member-login-modal" role="dialog" aria-modal="true" aria-label="登录或注册" tabindex="-1">
 				<button class="modal-close" type="button" onclick={() => (showMemberLogin = false)}>×</button>
-				{#if data.clerkConfigured}
-					{#key showMemberLogin}
-						<ClerkAuth mode="sign-in" publishableKey={data.clerkPublishableKey} />
-					{/key}
-				{:else}
-					<p class="member-login-error">Clerk 环境变量尚未配置完整。</p>
-				{/if}
+				<MemberAuth user={data.user} onDone={memberChanged} />
 			</section>
 		</div>
 	{/if}
@@ -884,15 +921,15 @@
 							<a
 								class="secondary-button"
 								href={normalizeUrl(reminderSite.tutorialUrl)}
-								target={isInternalUrl(reminderSite.tutorialUrl) ? undefined : '_blank'}
-								rel={isInternalUrl(reminderSite.tutorialUrl) ? undefined : 'noreferrer'}
+								target={opensNewTab(reminderSite.tutorialUrl) ? '_blank' : undefined}
+								rel={opensNewTab(reminderSite.tutorialUrl) ? 'noreferrer' : undefined}
 								onclick={() => (reminderSite = null)}
 							>
 								{reminderSite.tutorialUrl?.startsWith('https://thebonusstack.com/bonuses/') ? '查看开户奖励 ↗' : '查看教程'}
 							</a>
 						{/if}
 						{#if hasNavigableUrl(reminderSite)}
-							<a class="primary-button" href={normalizeUrl(reminderTarget || reminderSite.url)} target="_blank" rel="noreferrer" onclick={() => (reminderSite = null)}>
+							<a class="primary-button" href={normalizeUrl(reminderTarget || reminderSite.url)} target={opensNewTab(reminderTarget || reminderSite.url) ? '_blank' : undefined} rel="noreferrer" onclick={() => (reminderSite = null)}>
 								继续访问 🚀
 							</a>
 						{/if}
@@ -1199,15 +1236,6 @@
 		align-items: center;
 		gap: 7px;
 		white-space: nowrap;
-	}
-
-	.user-entry span {
-		border-radius: 999px;
-		background: #dcfce7;
-		color: #166534;
-		padding: 2px 6px;
-		font-size: 11px;
-		font-weight: 850;
 	}
 
 	.account-link {
@@ -2359,7 +2387,7 @@
 	}
 
 	.member-login-modal {
-		/* 覆盖通用 .modal 的 760px，贴合 Clerk 表单宽度 */
+		/* 覆盖通用 .modal 的 760px，贴合登录表单宽度 */
 		width: min(100%, 400px) !important;
 		max-width: 400px;
 		max-height: min(92vh, 760px);
@@ -2385,29 +2413,6 @@
 	.member-login-modal :global(.modal-close:hover) {
 		background: rgba(45, 212, 191, 0.16);
 		color: #5eead4;
-	}
-
-	.member-login-modal :global(.clerk-auth-mount) {
-		min-height: 0;
-		width: 100%;
-	}
-
-	.member-login-modal :global(.cl-rootBox),
-	.member-login-modal :global(.ref-cl-root),
-	.member-login-modal :global(.cl-card),
-	.member-login-modal :global(.cl-cardBox),
-	.member-login-modal :global(.ref-cl-card) {
-		width: 100% !important;
-		max-width: 100% !important;
-		margin: 0 auto !important;
-	}
-
-	.member-login-error {
-		margin: 12px 0 0;
-		border-radius: 12px;
-		background: rgba(248, 113, 113, 0.12);
-		color: #fecaca;
-		padding: 14px;
 	}
 
 	:global(body.dark) .member-login-modal {

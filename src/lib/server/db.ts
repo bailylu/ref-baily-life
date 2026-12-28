@@ -85,7 +85,8 @@ export async function listPublicSites(db: D1Database | undefined, options: { inc
 			settings,
 			source: 'd1' as const
 		};
-	} catch {
+	} catch (error) {
+		console.error('读取 D1 失败，改用备用数据', error);
 		return {
 			sites: options.includeHidden ? fallbackAllSites : fallbackSites,
 			categories: fallbackCategories,
@@ -151,4 +152,20 @@ export async function listAdminSites(db: D1Database | undefined) {
 		)
 		.all<SiteRow>();
 	return result.results.map(rowToSite);
+}
+
+/** 直接存在库里的 data:image logo。首页单独加载并长期缓存，不塞进 HTML */
+export async function listInlineLogos(db: D1Database) {
+	const result = await db
+		.prepare("SELECT id, logo FROM sites WHERE logo LIKE 'data:image/%'")
+		.all<{ id: number; logo: string }>();
+	return Object.fromEntries(result.results.map((row) => [row.id, row.logo]));
+}
+
+/** 任何一条推荐变动后版本号都会变，浏览器才会重新下载 logo */
+export async function logoVersion(db: D1Database) {
+	const row = await db
+		.prepare('SELECT MAX(updated_at) AS latest, COUNT(*) AS total, MAX(id) AS top FROM sites')
+		.first<{ latest: string | null; total: number; top: number | null }>();
+	return `${row?.latest ?? ''}-${row?.total ?? 0}-${row?.top ?? 0}`.replace(/\D+/g, '-');
 }

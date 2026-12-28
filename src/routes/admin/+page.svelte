@@ -5,6 +5,13 @@
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	let query = $state('');
 
+	let copied = $state(false);
+
+	async function copyMcpUrl(url: string) {
+		await navigator.clipboard.writeText(url);
+		copied = true;
+	}
+
 	const filteredSites = $derived(
 		(data.sites as Site[]).filter((site) => {
 			const keyword = query.trim().toLowerCase();
@@ -58,6 +65,35 @@
 			<p>当前环境没有 DB binding。绑定 D1 后，这个后台就可以管理线上推荐内容。</p>
 		</section>
 	{:else}
+		<section class="ai-panel" id="ai">
+			<h2>连接 AI</h2>
+			<p>
+				生成一个专属网址，填进 Claude、ChatGPT 等支持 MCP 的 AI，它就能新增、修改、下架推荐链接。每次改动都有记录，可以让它撤销。
+			</p>
+			{#if form && 'mcpUrl' in form && form.mcpUrl}
+				<div class="new-key">
+					<input readonly value={form.mcpUrl} aria-label="AI 连接网址" onfocus={(event) => event.currentTarget.select()} />
+					<button type="button" class="primary" onclick={() => copyMcpUrl(String(form.mcpUrl))}>{copied ? '已复制' : '复制'}</button>
+				</div>
+				<p>只显示这一次。拿到网址的人都能改推荐链接，不要发给别人。</p>
+			{/if}
+			<form method="POST" action="?/createKey" class="new-key">
+				<input name="label" maxlength="30" placeholder="给它起个名字，例如 Claude" aria-label="名称" required />
+				<button class="primary">生成网址</button>
+			</form>
+			{#each data.aiKeys as key}
+				<form method="POST" action="?/revokeKey" class="key-row">
+					<input type="hidden" name="id" value={key.id} />
+					<span><strong>{key.label}</strong> <small>{key.last_used_at ? `上次使用 ${key.last_used_at} UTC` : '还没用过'}</small></span>
+					<button
+						class="danger"
+						onclick={(event) => {
+							if (!confirm(`停用「${key.label}」吗？停用后它不能再修改推荐。`)) event.preventDefault();
+						}}>停用</button>
+				</form>
+			{/each}
+		</section>
+
 		<section class="create-panel">
 			<div>
 				<p>新增推荐</p>
@@ -202,6 +238,38 @@
 </main>
 
 <style>
+	.ai-panel {
+		max-width: 1120px;
+		margin: 18px auto 0;
+		border: 1px solid #e5e7eb;
+		border-radius: 8px;
+		background: #ffffff;
+		padding: 18px;
+	}
+
+	.ai-panel p {
+		color: #475569;
+	}
+
+	.new-key,
+	.key-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-top: 12px;
+	}
+
+	.new-key input {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.key-row {
+		justify-content: space-between;
+		border-top: 1px solid #e5e7eb;
+		padding-top: 12px;
+	}
+
 	.admin-shell {
 		min-height: 100vh;
 		padding: 22px;

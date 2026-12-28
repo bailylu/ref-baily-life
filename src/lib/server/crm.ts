@@ -1,5 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import type { RefUser } from './user-auth';
+import { realEmail, type RefUser } from './user-auth';
 
 type CrmResponse = {
 	ok?: boolean;
@@ -49,13 +49,13 @@ export async function syncRefUserToCrm(
 	env: App.Platform['env'] | undefined,
 	db: D1Database | undefined,
 	userId: number,
-	event: 'register' | 'login' | 'update_contact' | 'open_vip'
+	event: 'register' | 'login'
 ) {
 	if (!env?.CRM_API_KEY || !db) return null;
 
 	try {
 		const user = await db.prepare('SELECT * FROM ref_users WHERE id = ?').bind(userId).first<RefUser>();
-		if (!user?.email) return null;
+		if (!user || !realEmail(user)) return null;
 
 		const base = (env.CRM_API_BASE || 'https://crm.baily.life').replace(/\/+$/, '');
 		const response = await fetch(`${base}/api/users/upsert`, {
